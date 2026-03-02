@@ -3,7 +3,6 @@ image: python:3.11-slim
 before_script:
   - time apt update
   - time pip install -r requirements.txt
-  - time cd mdocotion && python setup.py install && cd ..
 
 pages:
   stage: deploy
