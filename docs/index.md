@@ -1,1 +1,2 @@
-# Personal Project page of <NAME>
+# Fashion Police
+

@@ -14,6 +14,7 @@ docker compose build mkdocs
 ```bash
 docker compose up mkdocs
 ```
+
 - Opens on http://localhost:8000
 - Hot-reloads on changes under this repository.
 
