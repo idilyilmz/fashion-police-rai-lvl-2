@@ -7,7 +7,7 @@
 4. check installment of uv (uv --version)
 
 ## how to setup new venv
-
+only use this when making a completely new venv, if a venv is already made, see below
 1. create venv (uv init)
 2. add dependencies (uv add [torch])
 
