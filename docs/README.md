@@ -15,3 +15,9 @@ if necessary, add venv to gitignore
 
 ## how to setup existing venv
 1. uv sync
+
+## start venv windows
+1. .venv/Scripts/Activate.ps1
+
+## start venv linux
+1. source .venv/bin/activate
