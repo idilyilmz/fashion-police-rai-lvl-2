@@ -1,4 +1,3 @@
-import argparse
 from pathlib import Path
 from tkinter import Tk, filedialog
 
@@ -6,13 +5,6 @@ import face_recognition
 from PIL import Image, ImageDraw
 
 def select_image_path() -> Path:
-	parser = argparse.ArgumentParser(description="Draw face landmarks on an image")
-	parser.add_argument("--image", type=str, help="Path to input image")
-	args = parser.parse_args()
-
-	if args.image:
-		return Path(args.image).expanduser().resolve()
-
 	root = Tk()
 	root.withdraw()
 	selected_file = filedialog.askopenfilename(
@@ -42,6 +34,3 @@ for face_landmarks in face_landmarks_list:
 output_image_path = Path(__file__).resolve().parents[2] / "face_recognition_test_images"
 output_path = output_image_path / f"{image_path.stem}_landmarks.png"
 pil_image.save(output_path)
-
-print(f"Detected faces: {len(face_landmarks_list)}")
-print(f"Saved output: {output_path}")
