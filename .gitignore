@@ -6,3 +6,8 @@
 /face_recognition_test_images/**.bmp
 /face_recognition_test_images/**.webp
 /dataset
+
+data/
+*.jpg
+*.jpeg
+*.png
