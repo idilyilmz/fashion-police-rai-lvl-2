@@ -21,7 +21,7 @@ def main():
 
     validate_dataset(
         dataset_path="data/gender_dataset",
-        classes=["male_faces", "female_faces"]
+        classes=["male", "female"]
     )
 
     train_model()

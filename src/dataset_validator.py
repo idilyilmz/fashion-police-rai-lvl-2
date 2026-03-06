@@ -85,5 +85,5 @@ def validate_dataset(dataset_path, classes):
 if __name__ == "__main__":
     validate_dataset(
         dataset_path="data/gender_dataset",
-        classes=["male_faces", "female_faces"]
+        classes=["male", "female"]
     )
