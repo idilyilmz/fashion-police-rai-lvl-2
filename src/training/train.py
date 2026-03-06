@@ -18,6 +18,48 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from dataset import PeopleClothingDataset
+from dataset_splitter import find_png_dirs, generate_split, save_split_files
+
+
+def ensure_splits_exist(
+    dataset_root: str | Path,
+    seed: int = 42,
+    train_ratio: float = 0.7,
+    val_ratio: float = 0.15,
+    test_ratio: float = 0.15,
+    force_regenerate: bool = False,
+) -> None:
+
+    dataset_root = Path(dataset_root)
+    splits_dir = dataset_root / "splits"
+    train_file = splits_dir / "train.txt"
+    val_file = splits_dir / "val.txt"
+    test_file = splits_dir / "test.txt"
+
+    if not force_regenerate and train_file.exists() and val_file.exists() and test_file.exists():
+        return
+
+    images_dir, masks_dir = find_png_dirs(dataset_root)
+    image_files = sorted(images_dir.glob("*.png"))
+    mask_files = sorted(masks_dir.glob("*.png"))
+
+    if len(image_files) == 0:
+        raise RuntimeError(f"No PNG images found in {images_dir}")
+
+    if len(image_files) != len(mask_files):
+        raise RuntimeError(
+            f"Image/mask count mismatch: {len(image_files)} images vs {len(mask_files)} masks"
+        )
+
+    train_files, val_files, test_files = generate_split(
+        image_files=image_files,
+        seed=seed,
+        train_ratio=train_ratio,
+        val_ratio=val_ratio,
+        test_ratio=test_ratio,
+    )
+
+    save_split_files(dataset_root, train_files, val_files, test_files)
 
 
 def collate_fn(batch, image_size: int | None):
@@ -120,6 +162,30 @@ def train():
     image_size = config.get("image_size")
     batch_size = config.get("batch_size", 8)
     num_workers = config.get("num_workers", 0)
+
+    # These defaults match src/dataset_splitter.py
+    seed = int(config.get("seed", 42))
+    train_ratio = float(config.get("train_ratio", 0.7))
+    val_ratio = float(config.get("val_ratio", 0.15))
+    test_ratio = float(config.get("test_ratio", 0.15))
+    force_regenerate_splits = bool(config.get("force_regenerate_splits", False))
+
+    ensure_splits_exist(
+        dataset_root=dataset_root,
+        seed=seed,
+        train_ratio=train_ratio,
+        val_ratio=val_ratio,
+        test_ratio=test_ratio,
+        force_regenerate=force_regenerate_splits,
+    )
+
+    # Dataset masks are remapped to 9 classes (0..8) in src/dataset.py
+    if "num_classes" not in config:
+        config["num_classes"] = 9
+    if int(config["num_classes"]) != 9:
+        raise ValueError(
+            "This training pipeline expects num_classes=9 because masks are remapped to 9 classes (0..8)."
+        )
 
     train_dataset = PeopleClothingDataset(dataset_root, split="train")
     val_dataset = PeopleClothingDataset(dataset_root, split="val")
