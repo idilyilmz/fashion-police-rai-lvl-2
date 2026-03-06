@@ -8,10 +8,7 @@ from typing import Dict, List, Tuple
 import numpy as np
 from PIL import Image
 
-
-# =========================
-# DATASET RESOLVE
-# =========================
+from dataset import remap_mask, NEW_CLASSES
 
 def find_png_dirs(raw_root: Path) -> tuple[Path, Path]:
 
@@ -24,11 +21,6 @@ def find_png_dirs(raw_root: Path) -> tuple[Path, Path]:
         raise FileNotFoundError(f"Masks dir not found: {masks_dir}")
 
     return images_dir, masks_dir
-
-
-# =========================
-# SPLIT LOGIC
-# =========================
 
 def generate_split(
     image_files: List[Path],
@@ -72,10 +64,68 @@ def save_split_files(
     (splits_dir / "val.txt").write_text("\n".join(val_files))
     (splits_dir / "test.txt").write_text("\n".join(test_files))
 
+def mask_path_from_image(masks_dir: Path, image_filename: str) -> Path:
+    """
+    Convert image filename to mask filename.
 
-# =========================
-# MAIN
-# =========================
+    Example:
+    img_0001.png -> seg_0001.png
+    """
+
+    numeric_id = Path(image_filename).stem.split("_")[-1]
+    return masks_dir / f"seg_{numeric_id}.png"
+
+def compute_pixel_distribution_9_classes(
+    masks_dir: Path,
+    split_files: List[str],
+) -> Dict[int, int]:
+
+    pixel_counter: Dict[int, int] = {i: 0 for i in range(9)}
+
+    for image_filename in split_files:
+
+        mask_path = mask_path_from_image(masks_dir, image_filename)
+
+        if not mask_path.exists():
+            raise FileNotFoundError(f"Mask not found for {image_filename}")
+
+        mask = np.array(Image.open(mask_path), dtype=np.int64)
+
+        # convert 59 classes → 9 classes
+        mask = remap_mask(mask)
+
+        unique, counts = np.unique(mask, return_counts=True)
+
+        for cls, count in zip(unique, counts):
+            pixel_counter[int(cls)] += int(count)
+
+    return pixel_counter
+
+
+def print_pixel_distribution(
+    pixel_counter: Dict[int, int],
+    split_name: str,
+) -> None:
+
+    total_pixels = sum(pixel_counter.values())
+
+    print(f"\nPixel distribution for {split_name}:")
+
+    for cls in range(9):
+
+        count = pixel_counter[cls]
+
+        if total_pixels > 0:
+            percentage = (count / total_pixels) * 100
+        else:
+            percentage = 0
+
+        class_name = NEW_CLASSES.get(cls, "unknown")
+
+        print(
+            f"  Class {cls} ({class_name}): "
+            f"{count} pixels ({percentage:.2f}%)"
+        )
 
 def main() -> None:
 
@@ -123,6 +173,14 @@ def main() -> None:
     save_split_files(raw_root, train_files, val_files, test_files)
 
     print("Split files saved to:", raw_root / "splits")
+
+    train_pixels = compute_pixel_distribution_9_classes(masks_dir, train_files)
+    val_pixels = compute_pixel_distribution_9_classes(masks_dir, val_files)
+    test_pixels = compute_pixel_distribution_9_classes(masks_dir, test_files)
+
+    print_pixel_distribution(train_pixels, "Train")
+    print_pixel_distribution(val_pixels, "Validation")
+    print_pixel_distribution(test_pixels, "Test")
 
 
 if __name__ == "__main__":
