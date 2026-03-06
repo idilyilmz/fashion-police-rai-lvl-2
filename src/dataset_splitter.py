@@ -29,14 +29,15 @@ def generate_split(
     val_ratio: float,
     test_ratio: float,
 ) -> Tuple[List[str], List[str], List[str]]:
+    """Generate reproducible train/val/test split with fixed seed."""
 
     if not np.isclose(train_ratio + val_ratio + test_ratio, 1.0):
         raise ValueError("Ratios must sum to 1.0")
 
-    random.seed(seed)
+    random.seed(seed)  # Ensure reproducible shuffle across runs
 
     filenames = [p.name for p in image_files]
-    random.shuffle(filenames)
+    random.shuffle(filenames)  # Randomize order before splitting
 
     total = len(filenames)
 
@@ -66,10 +67,9 @@ def save_split_files(
 
 def mask_path_from_image(masks_dir: Path, image_filename: str) -> Path:
     """
-    Convert image filename to mask filename.
-
-    Example:
-    img_0001.png -> seg_0001.png
+    Convert image filename to corresponding mask filename.
+    Extracts numeric ID and prefixes with 'seg_'.
+    Example: img_0001.png -> seg_0001.png
     """
 
     numeric_id = Path(image_filename).stem.split("_")[-1]
@@ -79,6 +79,7 @@ def compute_pixel_distribution_9_classes(
     masks_dir: Path,
     split_files: List[str],
 ) -> Dict[int, int]:
+    """Count pixels per class (after remapping to 9-class format) for a split."""
 
     pixel_counter: Dict[int, int] = {i: 0 for i in range(9)}
 
@@ -90,9 +91,7 @@ def compute_pixel_distribution_9_classes(
             raise FileNotFoundError(f"Mask not found for {image_filename}")
 
         mask = np.array(Image.open(mask_path), dtype=np.int64)
-
-        # convert 59 classes → 9 classes
-        mask = remap_mask(mask)
+        mask = remap_mask(mask)  # Convert from 59-class to 9-class format
 
         unique, counts = np.unique(mask, return_counts=True)
 

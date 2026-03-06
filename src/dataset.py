@@ -55,12 +55,13 @@ ORIGINAL_TO_NEW = {
 
 def remap_mask(mask: np.ndarray) -> np.ndarray:
     """
-    Remap original 59-class mask to 9-class mask.
-    Unknown classes become class 8 ("other").
+    Remap original 59-class segmentation mask to simplified 9-class format.
+    Classes not in ORIGINAL_TO_NEW mapping are set to class 8 ("other").
     """
 
     new_mask = np.full_like(mask, fill_value=8)
 
+    # Apply class mapping using vectorized operations
     for original_class, new_class in ORIGINAL_TO_NEW.items():
         new_mask[mask == original_class] = new_class
 
@@ -123,9 +124,7 @@ class PeopleClothingDataset:
     def _mask_path_from_image(self, image_path: Path) -> Path:
         """
         Convert image filename to corresponding mask filename.
-
-        Example:
-        img_0001.png -> seg_0001.png
+        Relies on consistent naming: img_XXXX.png <-> seg_XXXX.png
         """
 
         numeric_id = image_path.stem.split("_")[-1]
@@ -150,8 +149,7 @@ class PeopleClothingDataset:
             Image.open(mask_path),
             dtype=np.int64
         )
-
-        mask = remap_mask(mask)
+        mask = remap_mask(mask)  # Convert to 9-class format
 
         if self.transform:
             image, mask = self.transform(image, mask)
