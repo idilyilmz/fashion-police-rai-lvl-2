@@ -151,8 +151,9 @@ class PeopleClothingDataset:
         )
         mask = remap_mask(mask)  # Convert to 9-class format
 
+        # Apply augmentations if provided
         if self.transform:
-            augmented = self.transform(image=image, mask=mask)
+            augmented = self.transform(image=image, mask=mask) # Albumentations expects dict input and returns dict output
             image = augmented["image"]
             mask = augmented["mask"]
 
