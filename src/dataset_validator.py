@@ -2,18 +2,18 @@ from pathlib import Path
 from PIL import Image
 
 
-# toegestane image extensies
+# allowed image extensions
 ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png"]
 
-# minimaal aantal images per klasse
+# minimum number of images per class
 MIN_IMAGES_PER_CLASS = 100
 
 
 def check_dataset_exists(dataset_path):
     if not dataset_path.exists():
-        raise FileNotFoundError(f"❌ Dataset map niet gevonden: {dataset_path}")
+        raise FileNotFoundError(f"❌ Dataset directory not found: {dataset_path}")
 
-    print("✅ Dataset map gevonden")
+    print("✅ Dataset directory found")
 
 
 def check_class_folders(dataset_path, classes):
@@ -21,9 +21,9 @@ def check_class_folders(dataset_path, classes):
         class_path = dataset_path / class_name
 
         if not class_path.exists():
-            raise FileNotFoundError(f"❌ Class map ontbreekt: {class_name}")
+            raise FileNotFoundError(f"❌ Class folder missing: {class_name}")
 
-        print(f"✅ Class map gevonden: {class_name}")
+        print(f"✅ Class folder found: {class_name}")
 
 
 def check_images_exist(dataset_path, classes):
@@ -38,15 +38,15 @@ def check_images_exist(dataset_path, classes):
         image_count = len(images)
 
         if image_count == 0:
-            raise ValueError(f"❌ Geen afbeeldingen gevonden in: {class_name}")
+            raise ValueError(f"❌ No images found in: {class_name}")
 
         if image_count < MIN_IMAGES_PER_CLASS:
             raise ValueError(
-                f"❌ Te weinig afbeeldingen in '{class_name}'. "
-                f"Gevonden: {image_count}, minimaal nodig: {MIN_IMAGES_PER_CLASS}"
+                f"❌ Not enough images in '{class_name}'. "
+                f"Found: {image_count}, minimum required: {MIN_IMAGES_PER_CLASS}"
             )
 
-        print(f"✅ {image_count} afbeeldingen gevonden in '{class_name}'")
+        print(f"✅ {image_count} images found in '{class_name}'")
 
 
 def check_corrupt_images(dataset_path, classes):
@@ -63,23 +63,23 @@ def check_corrupt_images(dataset_path, classes):
                 with Image.open(image_path) as img:
                     img.verify()
             except Exception:
-                raise ValueError(f"❌ Corrupte afbeelding gevonden: {image_path}")
+                raise ValueError(f"❌ Corrupted image detected: {image_path}")
 
-        print(f"✅ Geen corrupte afbeeldingen in '{class_name}'")
+        print(f"✅ No corrupted images found in '{class_name}'")
 
 
 def validate_dataset(dataset_path, classes):
 
     dataset_path = Path(dataset_path)
 
-    print("\n🔍 Dataset validatie gestart...\n")
+    print("\n🔍 Dataset validation started...\n")
 
     check_dataset_exists(dataset_path)
     check_class_folders(dataset_path, classes)
     check_images_exist(dataset_path, classes)
     check_corrupt_images(dataset_path, classes)
 
-    print("\n🎉 Dataset validatie succesvol afgerond.")
+    print("\n🎉 Dataset validation completed successfully.")
 
 
 if __name__ == "__main__":

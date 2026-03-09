@@ -22,13 +22,14 @@ if necessary, add venv to gitignore
 ## start venv linux
 1. source .venv/bin/activate
 
+
 ## Dataset
 
-De dataset wordt niet in de repository opgeslagen vanwege de grootte.
+The dataset is not stored in the repository due to its size.
 
-Download de dataset hier:
+Download the dataset here:
 https://www.kaggle.com/datasets/ashwingupta3012/male-and-female-faces-dataset
 
-Plaats de dataset in:
+Place the dataset in:
 
 data/gender_dataset/

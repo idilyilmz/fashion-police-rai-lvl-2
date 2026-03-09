@@ -1,4 +1,4 @@
-Here is the **English translation of your document**, keeping the same structure and formatting.
+
 
 ---
 
