@@ -6,6 +6,7 @@ mkdocs-video
 mkdocs-section-index
 mkdocs-autolinks-plugin
 mkdocs-macros-plugin
+albumentations>=1.3.0
 click==8.3.1
 colorama==0.4.6
 dlib==20.0.0
