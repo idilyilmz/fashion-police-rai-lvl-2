@@ -33,7 +33,5 @@ def blur_face():
 	output_image_path = Path(__file__).resolve().parents[2] / "face_blur_test_images"
 	output_path = output_image_path / f"{image_path.stem}_blurred.png"
 	image.save(output_path)
-
-
-if __name__ == "__main__":
-	blur_face()
+	
+blur_face()
