@@ -152,7 +152,9 @@ class PeopleClothingDataset:
         mask = remap_mask(mask)  # Convert to 9-class format
 
         if self.transform:
-            image, mask = self.transform(image, mask)
+            augmented = self.transform(image=image, mask=mask)
+            image = augmented["image"]
+            mask = augmented["mask"]
 
         return image, mask
 
