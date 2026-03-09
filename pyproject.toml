@@ -11,4 +11,7 @@ dependencies = [
     "pillow>=12.1.1",
     "scikit-learn>=1.8.0",
     "torch>=2.10.0",
+    "albumentations>=2.0.8",
 ]
+[tool.pytest.ini_options]
+pythonpath = ["."]
