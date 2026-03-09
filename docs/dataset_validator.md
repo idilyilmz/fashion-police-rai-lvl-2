@@ -1,23 +1,27 @@
-# Dataset Validator
-
-## Overzicht
-
-De **Dataset Validator** controleert of een dataset correct gestructureerd is voordat een machine learning model wordt getraind.  
-Het doel is om veelvoorkomende datasetproblemen vroegtijdig te detecteren zodat training niet crasht of verkeerde resultaten geeft.
-
-De validator controleert onder andere:
-
-- Of de datasetmap bestaat
-- Of de vereiste klassemappen aanwezig zijn
-- Of er afbeeldingen aanwezig zijn in elke klasse
-- Of er minimaal voldoende afbeeldingen per klasse zijn
-- Of er corrupte afbeeldingen aanwezig zijn
-
-Als een van deze controles faalt, stopt het programma met een duidelijke foutmelding.
+Here is the **English translation of your document**, keeping the same structure and formatting.
 
 ---
 
-# Bestand
+# Dataset Validator
+
+## Overview
+
+The **Dataset Validator** checks whether a dataset is correctly structured before training a machine learning model.
+The goal is to detect common dataset problems early so that training does not crash or produce incorrect results.
+
+The validator checks for:
+
+* Whether the dataset directory exists
+* Whether the required class folders are present
+* Whether images exist in each class
+* Whether there are at least enough images per class
+* Whether corrupted images are present
+
+If any of these checks fail, the program stops with a clear error message.
+
+---
+
+# File
 
 ```
 src/dataset_validator.py
@@ -25,27 +29,27 @@ src/dataset_validator.py
 
 ---
 
-# Functionaliteiten
+# Features
 
-De validator voert de volgende controles uit.
+The validator performs the following checks.
 
-## 1. Dataset map controleren
+## 1. Dataset directory check
 
-Controleert of de opgegeven datasetmap bestaat.
+Checks whether the specified dataset directory exists.
 
-Voorbeeld foutmelding:
+Example error message:
 
 ```
-Dataset map niet gevonden: data/gender_dataset
+Dataset directory not found: data/gender_dataset
 ```
 
 ---
 
-## 2. Klassemappen controleren
+## 2. Class folder check
 
-Controleert of alle vereiste klassemappen aanwezig zijn.
+Checks whether all required class folders are present.
 
-Voorbeeld structuur:
+Example structure:
 
 ```
 data/gender_dataset/
@@ -53,15 +57,15 @@ data/gender_dataset/
     female/
 ```
 
-Als een klasse ontbreekt wordt een foutmelding gegeven.
+If a class folder is missing, an error message will be shown.
 
 ---
 
-## 3. Afbeeldingen controleren
+## 3. Image check
 
-Controleert of er afbeeldingen aanwezig zijn in elke klassemap.
+Checks whether images are present in each class folder.
 
-Toegestane extensies:
+Allowed extensions:
 
 ```
 .jpg
@@ -71,43 +75,43 @@ Toegestane extensies:
 
 ---
 
-## 4. Minimum aantal afbeeldingen
+## 4. Minimum number of images
 
-Om een model betrouwbaar te trainen moet elke klasse minimaal een bepaald aantal afbeeldingen bevatten.
+To train a reliable model, each class must contain at least a minimum number of images.
 
-In de code staat momenteel:
+Currently defined in the code as:
 
 ```
 MIN_IMAGES_PER_CLASS = 100
 ```
 
-Als een klasse minder afbeeldingen bevat stopt de validator.
+If a class contains fewer images, the validator stops.
 
 ---
 
-## 5. Corrupte afbeeldingen detecteren
+## 5. Corrupted image detection
 
-De validator probeert elke afbeelding te openen met Pillow.
+The validator attempts to open each image using Pillow.
 
-Als een afbeelding beschadigd is of geen geldige afbeelding blijkt te zijn, wordt een foutmelding gegeven.
-
----
-
-# Gebruik
-
-De validator kan direct worden uitgevoerd of worden gebruikt binnen andere scripts.
+If an image is corrupted or not a valid image file, an error message will be shown.
 
 ---
 
-## Direct uitvoeren
+# Usage
 
-Run vanuit de project root:
+The validator can be run directly or used within other scripts.
+
+---
+
+## Run directly
+
+Run from the project root:
 
 ```
 python src/dataset_validator.py
 ```
 
-Dit gebruikt standaard de volgende configuratie:
+This uses the following default configuration:
 
 ```
 dataset_path="data/gender_dataset"
@@ -116,11 +120,11 @@ classes=["male", "female"]
 
 ---
 
-## Gebruik in andere scripts
+## Using it in other scripts
 
-De validator kan ook worden geïmporteerd in andere Python scripts.
+The validator can also be imported into other Python scripts.
 
-Voorbeeld:
+Example:
 
 ```python
 from dataset_validator import validate_dataset
@@ -131,19 +135,19 @@ validate_dataset(
 )
 ```
 
-Dit wordt bijvoorbeeld gebruikt voordat een modeltraining start.
+This is typically used before starting model training.
 
 ---
 
-# Voorbeeld integratie in training
+# Example integration in training
 
-Bestand:
+File:
 
 ```
 src/gender_model/train.py
 ```
 
-Voorbeeld:
+Example:
 
 ```python
 from dataset_validator import validate_dataset
@@ -156,13 +160,13 @@ validate_dataset(
 train_model()
 ```
 
-Hierdoor start training alleen als de dataset geldig is.
+This ensures that training only starts if the dataset is valid.
 
 ---
 
-# Dataset structuur
+# Dataset structure
 
-De validator verwacht een datasetstructuur zoals:
+The validator expects a dataset structure such as:
 
 ```
 data/gender_dataset/
@@ -174,34 +178,34 @@ data/gender_dataset/
         img4.jpg
 ```
 
-Elke klasse heeft een eigen map met afbeeldingen.
+Each class has its own folder containing images.
 
 ---
 
-# Configuratie
+# Configuration
 
-De validator kan eenvoudig worden gebruikt voor andere datasets door andere parameters mee te geven.
+The validator can easily be used for other datasets by passing different parameters.
 
-Voorbeeld:
+Example:
 
 ```python
 validate_dataset("data/animals", ["cat", "dog"])
 ```
 
-Hierdoor wordt dezelfde validator gebruikt voor een andere classificatie dataset.
+This allows the same validator to be used for another classification dataset.
 
 ---
 
-# Vereisten
+# Requirements
 
-De validator gebruikt de volgende Python libraries:
+The validator uses the following Python libraries:
 
 ```
 Pillow
 pathlib
 ```
 
-Installeer Pillow met:
+Install Pillow with:
 
 ```
 pip install pillow
@@ -209,12 +213,14 @@ pip install pillow
 
 ---
 
-# Samenvatting
+# Summary
 
-De Dataset Validator helpt om:
+The Dataset Validator helps to:
 
-- dataset fouten vroeg te detecteren
-- trainingsproblemen te voorkomen
-- een betrouwbaardere ML pipeline te creëren
+* detect dataset errors early
+* prevent training problems
+* create a more reliable ML pipeline
 
-Door deze validator vóór training te gebruiken wordt de kwaliteit van het modeltrainingsproces verbeterd.
+By using this validator before training, the quality of the model training process improves.
+
+---
