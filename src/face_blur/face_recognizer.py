@@ -1,36 +1,22 @@
-from pathlib import Path
-from tkinter import Tk, filedialog
-
 import face_recognition
-from PIL import Image, ImageDraw
 
-def select_image_path() -> Path:
-	root = Tk()
-	root.withdraw()
-	selected_file = filedialog.askopenfilename(
-		title="Select an image",
-		filetypes=[("Images", "*.png *.jpg *.jpeg *.bmp *.webp")],
-	)
-	root.destroy()
+def select_entire_face_areas(image) -> list[tuple[int, int, int, int]]:
+	face_locations = face_recognition.face_locations(image)
+	image_height, image_width = image.shape[:2]
+	face_areas = []
 
-	if not selected_file:
-		raise SystemExit("No image selected.")
+	for top, right, bottom, left in face_locations:
+		top = max(0, top)
+		left = max(0, left)
+		right = min(image_width, right)
+		bottom = min(image_height, bottom)
+		face_areas.append((left, top, right, bottom))
 
-	return Path(selected_file).resolve()
+	return face_areas
 
 
-image_path = select_image_path()
-image = face_recognition.load_image_file(str(image_path))
-face_landmarks_list = face_recognition.face_landmarks(image)
+def detect_face_area_and_landmarks(image) -> tuple[list[dict], list[tuple[int, int, int, int]]]:
+	face_landmarks_list = face_recognition.face_landmarks(image)
+	face_areas = select_entire_face_areas(image)
 
-pil_image = Image.fromarray(image)
-draw = ImageDraw.Draw(pil_image)
-
-for face_landmarks in face_landmarks_list:
-    for feature_points in face_landmarks.values():
-        if len(feature_points) > 1:
-            draw.line(feature_points, width=3, fill=(255, 0, 0))
-
-output_image_path = Path(__file__).resolve().parents[2] / "face_recognition_test_images"
-output_path = output_image_path / f"{image_path.stem}_landmarks.png"
-pil_image.save(output_path)
+	return face_landmarks_list, face_areas
