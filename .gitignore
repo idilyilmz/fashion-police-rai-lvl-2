@@ -6,3 +6,8 @@
 /face_blur_test_images/**.bmp
 /face_blur_test_images/**.webp
 /dataset
+
+data/
+*.jpg
+*.jpeg
+*.png
