@@ -151,8 +151,11 @@ class PeopleClothingDataset:
         )
         mask = remap_mask(mask)  # Convert to 9-class format
 
+        # Apply augmentations if provided
         if self.transform:
-            image, mask = self.transform(image, mask)
+            augmented = self.transform(image=image, mask=mask) # Implements augmentations for training and validation datasets during segmentation model training
+            image = augmented["image"]
+            mask = augmented["mask"]
 
         return image, mask
 

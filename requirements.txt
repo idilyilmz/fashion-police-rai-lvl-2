@@ -6,3 +6,22 @@ mkdocs-video
 mkdocs-section-index
 mkdocs-autolinks-plugin
 mkdocs-macros-plugin
+albumentations>=2.0.8
+click==8.3.1
+colorama==0.4.6
+dlib==20.0.0
+face-recognition==1.3.0
+face-recognition-models @ git+https://github.com/ageitgey/face_recognition_models@e67de717267507d1e9246de95692eb8be736ab61
+filelock==3.25.0
+fsspec==2026.2.0
+jinja2==3.1.6
+markupsafe==3.0.3
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.4.2
+opencv-python==4.13.0.92
+pillow==12.1.1
+setuptools==80.9.0
+sympy==1.14.0
+torch==2.10.0
+typing-extensions==4.15.0

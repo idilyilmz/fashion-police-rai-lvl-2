@@ -1,3 +1,22 @@
+# virtual environment
 /.venv
+
+# python cache
+**/__pycache__/
+*.pyc
+
+/face_blur_test_images/**.png
+/face_blur_test_images/**.jpg
+/face_blur_test_images/**.jpeg
+/face_blur_test_images/**.bmp
+/face_blur_test_images/**.webp
+
+# dataset
 /dataset
 /experiments
+
+
+data/
+*.jpg
+*.jpeg
+*.png
