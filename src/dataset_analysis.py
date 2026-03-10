@@ -95,5 +95,5 @@ if __name__ == "__main__":
     # Example run (adjust dataset path if needed)
     analyze_class_distribution(
         dataset_path="data/gender_dataset",
-        save_path="reports/class_distribution.png"
+        save_path="reports/dataset_analysis/class_distribution.png"
     )
