@@ -2,24 +2,27 @@
 
 ## Overview
 
-The `face_blurrer.py` script loads a user-selected image, detects face regions, and censors each detected face area.
+The `face_blurrer.py` module censors detected face areas on an already-loaded RGB image.
+
+File and folder selection, image loading, and video frame processing are handled by `file_processor.py`.
 
 Current behavior fills each face rectangle with black. (The file name still says "blur", but the implementation is a rectangular censor.)
 
 ## File Location
 
-- Script: `src/face_blur/face_blurrer.py`
+- Entry point: `src/face_blur/file_processor.py`
+- Censor module: `src/face_blur/face_blurrer.py`
 - Helper module: `src/face_blur/face_recognizer.py`
 - Output folder: `face_blur_test_images/`
 
 ## How It Works
 
-1. Opens a file picker (`tkinter`) so the user can choose an image.
-2. Loads the selected image using Pillow and converts it to an RGB NumPy array.
-3. Detects landmarks and full face boxes via `detect_face_area_and_landmarks`.
-4. Converts the NumPy image to a PIL image.
-5. Draws a black rectangle over each `(left, top, right, bottom)` face area.
-6. Saves the result as `<original_filename>_blurred.png`.
+1. `file_processor.py` opens a file picker (`tkinter`) for a file or folder.
+2. Images are loaded with Pillow and converted to RGB NumPy arrays.
+3. Video frames are sampled with OpenCV and converted from BGR to RGB.
+4. `blur_face(...)` calls `detect_face_area_and_landmarks(...)`.
+5. The module draws black rectangles over `(left, top, right, bottom)` face areas.
+6. The result is saved as `<original_filename>_blurred.png` in `face_blur_test_images/`.
 
 ## Requirements
 
@@ -34,13 +37,13 @@ Current behavior fills each face rectangle with black. (The file name still says
 Run from the project root:
 
 ```bash
-python src/face_blur/face_blurrer.py
+python src/face_blur/file_processor.py
 ```
 
-The script immediately starts because it calls `blur_face()` at module level.
+The processor starts immediately because it calls `select_path()` at module level.
 
 ## Notes
 
-- If no image is selected, the script exits with `No image selected.`
+- If no file or folder is selected, the script exits with `No file or folder selected.`
 - If no face is detected, the output image is saved unchanged.
 - You can switch from black rectangles to Gaussian blur by replacing the rectangle drawing step with PIL filtering on each face crop.
