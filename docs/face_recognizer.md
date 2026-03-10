@@ -1,40 +1,56 @@
-# Face Landmark Detection
+# Face Recognizer Helper
 
 ## Overview
 
-The `face_recognizer.py` script loads a user-selected image, detects facial landmarks using the `face_recognition` library, and draws those landmarks on top of the image.
+The `face_recognizer.py` module contains helper functions used by the face blurring pipeline.
+It does not open a file dialog, does not save files, and does not draw on images.
 
-Despite the folder name (`face_blur`), the current implementation does **not** blur faces. It visualizes facial features by drawing red lines over detected landmark points.
+The module accepts an image as a NumPy array and returns:
+- Face landmarks
+- Full face bounding boxes
 
 ## File Location
 
-- Script: `src/face_blur/face_recognizer.py`
-- Output folder: `face_recognition_test_images/`
+- Module: `src/face_blur/face_recognizer.py`
 
-## How It Works
+## Public Functions
 
-1. Opens a file picker dialog (`tkinter`) so the user can select an image.
-2. Loads that image into memory with `face_recognition.load_image_file`.
-3. Detects facial landmark groups with `face_recognition.face_landmarks`.
-4. Draws red lines (`width=3`) for each landmark group using `PIL.ImageDraw`.
-5. Saves the result in `face_recognition_test_images/` as:
-	- `<original_filename>_landmarks.png`
+### `select_entire_face_areas(image)`
+
+Uses `face_recognition.face_locations(image)` and returns full face regions as:
+
+`[(left, top, right, bottom), ...]`
+
+Bounding boxes are clamped to image boundaries.
+
+### `detect_face_area_and_landmarks(image)`
+
+Runs both:
+- `face_recognition.face_landmarks(image)`
+- `select_entire_face_areas(image)`
+
+Returns:
+
+`(face_landmarks_list, face_areas)`
+
+## Input and Output
+
+- Input type: `numpy.ndarray` image (RGB)
+- Output type:
+	- `list[dict]` for landmarks
+	- `list[tuple[int, int, int, int]]` for face boxes
 
 ## Requirements
 
 - Python 3.x
 - `face_recognition`
-- `Pillow`
-- A GUI-capable environment for the file dialog (`tkinter`)
 
-## Usage
+## Example Usage
 
-1. Select an image in the popup dialog.
-2. Wait for processing to finish.
-3. Open the generated output image in `face_recognition_test_images/`.
+```python
+import face_recognition
+from face_recognizer import detect_face_area_and_landmarks
 
-## Output Example
-
-If you select `person1.jpg`, the script will create:
-
-`face_recognition_test_images/person1_landmarks.png`
+image = face_recognition.load_image_file("person1.jpg")
+landmarks, face_areas = detect_face_area_and_landmarks(image)
+```

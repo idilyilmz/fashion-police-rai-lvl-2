@@ -5,12 +5,16 @@
 **/__pycache__/
 *.pyc
 
-# test images
-/face_recognition_test_images/**.png
-/face_recognition_test_images/**.jpg
-/face_recognition_test_images/**.jpeg
-/face_recognition_test_images/**.bmp
-/face_recognition_test_images/**.webp
+/face_blur_test_images/**.png
+/face_blur_test_images/**.jpg
+/face_blur_test_images/**.jpeg
+/face_blur_test_images/**.bmp
+/face_blur_test_images/**.webp
 
 # dataset
 /dataset
+
+data/
+*.jpg
+*.jpeg
+*.png
