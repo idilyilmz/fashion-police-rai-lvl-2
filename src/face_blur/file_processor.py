@@ -36,14 +36,16 @@ def select_path() -> Path:
 	return selected_path
 
 	
-def determine_file_type(selected_path: Path):
+def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 	extension = selected_path.suffix.lower()
 	if extension in IMAGE_EXTENSIONS:
 		process_image(selected_path)
 	elif extension in VIDEO_EXTENSIONS:
 		process_video(selected_path)
 	else:
-		raise SystemExit(f"Unsupported file type: {extension}")
+		if raise_on_unsupported:
+			raise SystemExit(f"Unsupported file type: {extension}")
+		print(f"Skipping unsupported file: {selected_path.name}")
 
 	return selected_path
 
@@ -75,6 +77,6 @@ def process_video(path: Path):
 def process_folder(path: Path):
 	for file in path.iterdir():
 		if file.is_file():
-			determine_file_type(file)
+			determine_file_type(file, raise_on_unsupported=False)
 
 select_path()
