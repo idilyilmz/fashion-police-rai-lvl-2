@@ -2,7 +2,10 @@ from pathlib import Path
 import sys
 import time
 import faulthandler
-from functools import partial
+import csv
+import json
+
+import yaml
 
 import torch
 from torch import nn
@@ -16,6 +19,7 @@ from model import get_model
 
 CURRENT_DIR = Path(__file__).resolve().parent
 SRC_DIR = CURRENT_DIR.parent
+PROJECT_ROOT = SRC_DIR.parent
 
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -32,6 +36,70 @@ torch.backends.cudnn.benchmark = True
 def log(msg):
     now = time.strftime("%H:%M:%S")
     print(f"[{now}] {msg}", flush=True)
+
+
+def create_run_directory(experiments_dir: Path) -> tuple[str, Path]:
+
+    experiments_dir.mkdir(parents=True, exist_ok=True)
+
+    max_run_number = 0
+
+    for path in experiments_dir.iterdir():
+        if not path.is_dir():
+            continue
+
+        name = path.name
+        if not name.startswith("run_"):
+            continue
+
+        run_number_text = name[4:]
+        if not run_number_text.isdigit():
+            continue
+
+        max_run_number = max(max_run_number, int(run_number_text))
+
+    next_run_number = max_run_number + 1
+    run_id = f"run_{next_run_number:03d}"
+    run_dir = experiments_dir / run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+
+    return run_id, run_dir
+
+
+def save_run_config(config: dict, config_path: Path) -> None:
+
+    with config_path.open("w", encoding="utf-8") as file:
+        yaml.safe_dump(config, file, sort_keys=False)
+
+
+def save_run_metrics(metrics: dict, metrics_path: Path) -> None:
+
+    with metrics_path.open("w", encoding="utf-8") as file:
+        json.dump(metrics, file, indent=2)
+
+
+def append_results_csv(results_csv_path: Path, metrics: dict) -> None:
+
+    fieldnames = [
+        "run_id",
+        "learning_rate",
+        "batch_size",
+        "optimizer",
+        "epochs",
+        "image_size",
+        "best_val_loss",
+        "final_val_acc",
+        "total_training_time",
+    ]
+
+    results_csv_path.parent.mkdir(parents=True, exist_ok=True)
+    file_exists = results_csv_path.exists()
+
+    with results_csv_path.open("a", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames)
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow({key: metrics.get(key) for key in fieldnames})
 
 
 def ensure_splits_exist(
@@ -199,6 +267,12 @@ def train():
     config_path = CURRENT_DIR / "params.yaml"
     config = load_config(config_path)
 
+    experiments_dir = PROJECT_ROOT / "experiments"
+    run_id, run_dir = create_run_directory(experiments_dir)
+    log(f"Created experiment run: {run_id}")
+
+    save_run_config(config, run_dir / "config.yaml")
+
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     log(f"Using device: {device}")
@@ -256,10 +330,11 @@ def train():
     if device == "cuda":
         log(f"GPU: {torch.cuda.get_device_name(0)}")
 
-    checkpoints_dir = Path("checkpoints")
-    checkpoints_dir.mkdir(parents=True, exist_ok=True)
+    best_checkpoint_path = run_dir / "best_model.pth"
+    last_checkpoint_path = run_dir / "last_model.pth"
 
     best_val_loss = float("inf")
+    final_val_acc = 0.0
 
     training_start = time.time()
 
@@ -290,6 +365,7 @@ def train():
         )
 
         epoch_time = time.time() - epoch_start
+        final_val_acc = val_acc
 
         log(
             f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} "
@@ -310,7 +386,7 @@ def train():
                     "config": config,
                     "val_loss": val_loss,
                 },
-                checkpoints_dir / "best_model.pth",
+                best_checkpoint_path,
             )
 
             log("Saved new best model checkpoint")
@@ -322,10 +398,37 @@ def train():
             "optimizer_state_dict": optimizer.state_dict(),
             "config": config,
         },
-        checkpoints_dir / "last_model.pth",
+        last_checkpoint_path,
     )
 
+    if not best_checkpoint_path.exists():
+        torch.save(
+            {
+                "epoch": config["epochs"],
+                "model_state_dict": model.state_dict(),
+                "optimizer_state_dict": optimizer.state_dict(),
+                "config": config,
+                "val_loss": best_val_loss,
+            },
+            best_checkpoint_path,
+        )
+
     total_time = time.time() - training_start
+
+    run_metrics = {
+        "run_id": run_id,
+        "learning_rate": config.get("learning_rate"),
+        "batch_size": batch_size,
+        "optimizer": config.get("optimizer", "adam"),
+        "epochs": config.get("epochs"),
+        "image_size": image_size,
+        "best_val_loss": best_val_loss,
+        "final_val_acc": final_val_acc,
+        "total_training_time": total_time,
+    }
+
+    save_run_metrics(run_metrics, run_dir / "metrics.json")
+    append_results_csv(experiments_dir / "results.csv", run_metrics)
 
     log("Training complete")
     log(f"Total training time: {total_time:.2f}s")
