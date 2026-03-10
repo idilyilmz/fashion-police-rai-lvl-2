@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import sys
 
 # Ensure Python can locate the src directory
@@ -13,7 +14,7 @@ def train_model():
     The actual machine learning model training code will be added here.
     """
 
-    print("\n🚀 Training started...\n")
+    print("\n Training started...\n")
 
     # Future model training code will go here
     # Example:

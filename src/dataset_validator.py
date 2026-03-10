@@ -72,14 +72,14 @@ def validate_dataset(dataset_path, classes):
 
     dataset_path = Path(dataset_path)
 
-    print("\n🔍 Dataset validation started...\n")
+    print("\n Dataset validation started...\n")
 
     check_dataset_exists(dataset_path)
     check_class_folders(dataset_path, classes)
     check_images_exist(dataset_path, classes)
     check_corrupt_images(dataset_path, classes)
 
-    print("\n🎉 Dataset validation completed successfully.")
+    print("\n Dataset validation completed successfully.")
 
 
 if __name__ == "__main__":
