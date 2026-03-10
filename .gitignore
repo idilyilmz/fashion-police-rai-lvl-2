@@ -1,8 +1,16 @@
+# virtual environment
 /.venv
+
+# python cache
 **/__pycache__/
+*.pyc
+
+# test images
 /face_recognition_test_images/**.png
 /face_recognition_test_images/**.jpg
 /face_recognition_test_images/**.jpeg
 /face_recognition_test_images/**.bmp
 /face_recognition_test_images/**.webp
+
+# dataset
 /dataset
