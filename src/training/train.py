@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import time
+import faulthandler
 
 import torch
 from torch import nn
@@ -22,7 +23,12 @@ from dataset import PeopleClothingDataset
 from dataset_splitter import find_png_dirs, generate_split, save_split_files
 
 
-torch.backends.cudnn.benchmark = True
+faulthandler.enable()
+
+
+def log(message):
+    now = time.strftime("%H:%M:%S")
+    print(f"[{now}] {message}", flush=True)
 
 
 def ensure_splits_exist(
@@ -42,7 +48,10 @@ def ensure_splits_exist(
     test_file = splits_dir / "test.txt"
 
     if not force_regenerate and train_file.exists() and val_file.exists() and test_file.exists():
+        log("Dataset splits already exist")
         return
+
+    log("Generating dataset splits")
 
     images_dir, masks_dir = find_png_dirs(dataset_root)
 
@@ -66,6 +75,8 @@ def ensure_splits_exist(
     )
 
     save_split_files(dataset_root, train_files, val_files, test_files)
+
+    log("Dataset splits generated")
 
 
 def collate_batch(batch, image_size):
@@ -105,7 +116,6 @@ def run_epoch(
     dataloader,
     device,
     loss_fn,
-    scaler,
     optimizer=None,
 ):
 
@@ -120,38 +130,41 @@ def run_epoch(
     running_pixel_acc = 0.0
     sample_count = 0
 
-    for images, masks in dataloader:
+    for batch_idx, (images, masks) in enumerate(dataloader):
 
-        images = images.to(device, non_blocking=True)
-        masks = masks.to(device, non_blocking=True)
+        log(f"Batch {batch_idx} loaded")
 
-        images = images.to(memory_format=torch.channels_last)
+        images = images.to(device)
+        masks = masks.to(device)
+
+        log("Batch moved to device")
 
         if is_training:
-            optimizer.zero_grad(set_to_none=True)
+            optimizer.zero_grad()
 
         with torch.set_grad_enabled(is_training):
 
-            with torch.autocast(device_type="cuda", enabled=(device == "cuda")):
+            logits = model(images)["out"]
 
-                logits = model(images)["out"]
+            log("Forward pass complete")
 
-                if logits.shape[-2:] != masks.shape[-2:]:
+            if logits.shape[-2:] != masks.shape[-2:]:
 
-                    logits = F.interpolate(
-                        logits,
-                        size=masks.shape[-2:],
-                        mode="bilinear",
-                        align_corners=False,
-                    )
+                logits = F.interpolate(
+                    logits,
+                    size=masks.shape[-2:],
+                    mode="bilinear",
+                    align_corners=False,
+                )
 
-                loss = loss_fn(logits, masks)
+            loss = loss_fn(logits, masks)
 
             if is_training:
 
-                scaler.scale(loss).backward()
-                scaler.step(optimizer)
-                scaler.update()
+                loss.backward()
+                optimizer.step()
+
+                log("Backward pass complete")
 
         batch_size = images.size(0)
         sample_count += batch_size
@@ -172,22 +185,27 @@ def run_epoch(
 
 def train():
 
+    log("Starting training")
+
     config_path = CURRENT_DIR / "params.yaml"
     config = load_config(config_path)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
+    log(f"Using device: {device}")
+
     dataset_root = config.get("dataset_root", "dataset/segmentation")
     image_size = config.get("image_size")
-    batch_size = int(config.get("batch_size", 8))
-    num_workers = int(config.get("num_workers", 0))
+    batch_size = config.get("batch_size", 8)
+    num_workers = config.get("num_workers", 0)
 
     seed = int(config.get("seed", 42))
     train_ratio = float(config.get("train_ratio", 0.7))
     val_ratio = float(config.get("val_ratio", 0.15))
     test_ratio = float(config.get("test_ratio", 0.15))
-
     force_regenerate_splits = bool(config.get("force_regenerate_splits", False))
+
+    log("Checking dataset splits")
 
     ensure_splits_exist(
         dataset_root=dataset_root,
@@ -198,23 +216,32 @@ def train():
         force_regenerate=force_regenerate_splits,
     )
 
-    if "num_classes" not in config:
-        config["num_classes"] = 9
+    log("Loading datasets")
 
-    if int(config["num_classes"]) != 9:
-        raise ValueError("This pipeline expects num_classes=9")
+    dataset_start = time.time()
 
     train_dataset = PeopleClothingDataset(dataset_root, split="train")
     val_dataset = PeopleClothingDataset(dataset_root, split="val")
 
-    pin_memory = device == "cuda"
+    log(f"Datasets loaded in {time.time() - dataset_start:.2f} seconds")
+
+    log("Testing first dataset sample")
+
+    sample_start = time.time()
+    sample_image, sample_mask = train_dataset[0]
+    log(
+        f"First sample loaded in {time.time() - sample_start:.2f}s "
+        f"image shape={sample_image.shape} mask shape={sample_mask.shape}"
+    )
+
+    log("Creating dataloaders")
 
     train_loader = DataLoader(
         train_dataset,
         batch_size=batch_size,
         shuffle=True,
         num_workers=num_workers,
-        pin_memory=pin_memory,
+        pin_memory=(device == "cuda"),
         collate_fn=lambda batch: collate_batch(batch, image_size),
     )
 
@@ -223,13 +250,21 @@ def train():
         batch_size=batch_size,
         shuffle=False,
         num_workers=num_workers,
-        pin_memory=pin_memory,
+        pin_memory=(device == "cuda"),
         collate_fn=lambda batch: collate_batch(batch, image_size),
     )
 
+    log("Testing dataloader iteration")
+
+    for i, batch in enumerate(train_loader):
+        log(f"Test batch {i} loaded")
+        if i == 2:
+            break
+
+    log("Building model")
+
     model = get_model(config["num_classes"])
     model = model.to(device)
-    model = model.to(memory_format=torch.channels_last)
 
     optimizer = Adam(
         model.parameters(),
@@ -238,18 +273,14 @@ def train():
 
     loss_fn = nn.CrossEntropyLoss()
 
-    scaler = torch.cuda.amp.GradScaler(enabled=(device == "cuda"))
+    log("Training configuration")
+    log(str(config))
 
-    print("Training config:")
-    print(config)
-
-    print(f"Device: {device}")
+    log(f"Train samples: {len(train_dataset)}")
+    log(f"Val samples: {len(val_dataset)}")
 
     if device == "cuda":
-        print("GPU:", torch.cuda.get_device_name(0))
-
-    print(f"Train samples: {len(train_dataset)}")
-    print(f"Val samples: {len(val_dataset)}")
+        log(f"GPU: {torch.cuda.get_device_name(0)}")
 
     checkpoints_dir = Path("checkpoints")
     checkpoints_dir.mkdir(parents=True, exist_ok=True)
@@ -260,36 +291,38 @@ def train():
 
     for epoch in range(config["epochs"]):
 
+        log(f"Starting epoch {epoch+1}/{config['epochs']}")
+
         epoch_start = time.time()
 
-        print(f"\nEpoch {epoch + 1}/{config['epochs']}")
-
         train_loss, train_acc = run_epoch(
-            model,
-            train_loader,
-            device,
-            loss_fn,
-            scaler,
-            optimizer,
+            model=model,
+            dataloader=train_loader,
+            device=device,
+            loss_fn=loss_fn,
+            optimizer=optimizer,
         )
 
         val_loss, val_acc = run_epoch(
-            model,
-            val_loader,
-            device,
-            loss_fn,
-            scaler,
-            None,
+            model=model,
+            dataloader=val_loader,
+            device=device,
+            loss_fn=loss_fn,
+            optimizer=None,
         )
 
         epoch_time = time.time() - epoch_start
 
-        print(
-            f"train_loss={train_loss:.4f} train_pixel_acc={train_acc:.4f} | "
+        log(
+            f"train_loss={train_loss:.4f} train_pixel_acc={train_acc:.4f} "
             f"val_loss={val_loss:.4f} val_pixel_acc={val_acc:.4f}"
         )
 
-        print(f"Epoch time: {epoch_time:.2f} sec")
+        log(f"Epoch time: {epoch_time:.2f} seconds")
+
+        if device == "cuda":
+            mem = torch.cuda.memory_allocated() / 1e9
+            log(f"GPU memory allocated: {mem:.2f} GB")
 
         if val_loss < best_val_loss:
 
@@ -306,7 +339,7 @@ def train():
                 checkpoints_dir / "best_model.pth",
             )
 
-            print("Saved new best model checkpoint")
+            log("Saved new best model checkpoint")
 
     torch.save(
         {
@@ -320,8 +353,8 @@ def train():
 
     total_time = time.time() - training_start
 
-    print("\nTraining complete")
-    print(f"Total training time: {total_time:.2f} seconds")
+    log("Training complete")
+    log(f"Total training time: {total_time:.2f} seconds")
 
 
 if __name__ == "__main__":
