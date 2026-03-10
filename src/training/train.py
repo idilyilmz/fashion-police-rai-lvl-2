@@ -10,7 +10,6 @@ from torch.optim import Adam
 from config import load_config
 from model import get_model
 
-
 CURRENT_DIR = Path(__file__).resolve().parent
 SRC_DIR = CURRENT_DIR.parent
 
@@ -19,6 +18,9 @@ if str(SRC_DIR) not in sys.path:
 
 from dataset import PeopleClothingDataset
 from dataset_splitter import find_png_dirs, generate_split, save_split_files
+
+
+torch.backends.cudnn.benchmark = True
 
 
 def ensure_splits_exist(
@@ -98,6 +100,7 @@ def run_epoch(
     dataloader,
     device,
     loss_fn,
+    scaler,
     optimizer=None,
 ):
 
@@ -114,28 +117,33 @@ def run_epoch(
 
     for images, masks in dataloader:
 
-        images = images.to(device)
-        masks = masks.to(device)
+        images = images.to(device, non_blocking=True)
+        masks = masks.to(device, non_blocking=True)
 
         if is_training:
-            optimizer.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
 
         with torch.set_grad_enabled(is_training):
-            logits = model(images)["out"]
 
-            if logits.shape[-2:] != masks.shape[-2:]:
-                logits = F.interpolate(
-                    logits,
-                    size=masks.shape[-2:],
-                    mode="bilinear",
-                    align_corners=False,
-                )
+            with torch.cuda.amp.autocast(enabled=(device == "cuda")):
 
-            loss = loss_fn(logits, masks)
+                logits = model(images)["out"]
+
+                if logits.shape[-2:] != masks.shape[-2:]:
+                    logits = F.interpolate(
+                        logits,
+                        size=masks.shape[-2:],
+                        mode="bilinear",
+                        align_corners=False,
+                    )
+
+                loss = loss_fn(logits, masks)
 
             if is_training:
-                loss.backward()
-                optimizer.step()
+
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
 
         batch_size = images.size(0)
         sample_count += batch_size
@@ -161,9 +169,9 @@ def train():
     dataset_root = config.get("dataset_root", "dataset/segmentation")
     image_size = config.get("image_size")
     batch_size = config.get("batch_size", 8)
-    num_workers = config.get("num_workers", 0)
 
-    # These defaults match src/dataset_splitter.py
+    num_workers = config.get("num_workers", 4)
+
     seed = int(config.get("seed", 42))
     train_ratio = float(config.get("train_ratio", 0.7))
     val_ratio = float(config.get("val_ratio", 0.15))
@@ -179,13 +187,8 @@ def train():
         force_regenerate=force_regenerate_splits,
     )
 
-    # Dataset masks are remapped to 9 classes (0..8) in src/dataset.py
     if "num_classes" not in config:
         config["num_classes"] = 9
-    if int(config["num_classes"]) != 9:
-        raise ValueError(
-            "This training pipeline expects num_classes=9 because masks are remapped to 9 classes (0..8)."
-        )
 
     train_dataset = PeopleClothingDataset(dataset_root, split="train")
     val_dataset = PeopleClothingDataset(dataset_root, split="val")
@@ -195,7 +198,9 @@ def train():
         batch_size=batch_size,
         shuffle=True,
         num_workers=num_workers,
-        pin_memory=(device == "cuda"),
+        pin_memory=True,
+        persistent_workers=True,
+        prefetch_factor=4,
         collate_fn=lambda batch: collate_fn(batch, image_size),
     )
 
@@ -204,12 +209,13 @@ def train():
         batch_size=batch_size,
         shuffle=False,
         num_workers=num_workers,
-        pin_memory=(device == "cuda"),
+        pin_memory=True,
+        persistent_workers=True,
+        prefetch_factor=4,
         collate_fn=lambda batch: collate_fn(batch, image_size),
     )
 
-    model = get_model(config["num_classes"])
-    model = model.to(device)
+    model = get_model(config["num_classes"]).to(device)
 
     optimizer = Adam(
         model.parameters(),
@@ -217,6 +223,8 @@ def train():
     )
 
     loss_fn = nn.CrossEntropyLoss()
+
+    scaler = torch.cuda.amp.GradScaler(enabled=(device == "cuda"))
 
     print("Training config:")
     print(config)
@@ -234,27 +242,30 @@ def train():
         print(f"Epoch {epoch+1}/{config['epochs']}")
 
         train_loss, train_acc = run_epoch(
-            model=model,
-            dataloader=train_loader,
-            device=device,
-            loss_fn=loss_fn,
-            optimizer=optimizer,
+            model,
+            train_loader,
+            device,
+            loss_fn,
+            scaler,
+            optimizer
         )
 
         val_loss, val_acc = run_epoch(
-            model=model,
-            dataloader=val_loader,
-            device=device,
-            loss_fn=loss_fn,
-            optimizer=None,
+            model,
+            val_loader,
+            device,
+            loss_fn,
+            scaler,
+            None
         )
 
         print(
-            f"  train_loss={train_loss:.4f} train_pixel_acc={train_acc:.4f} | "
+            f"train_loss={train_loss:.4f} train_pixel_acc={train_acc:.4f} | "
             f"val_loss={val_loss:.4f} val_pixel_acc={val_acc:.4f}"
         )
 
         if val_loss < best_val_loss:
+
             best_val_loss = val_loss
 
             torch.save(
@@ -268,19 +279,10 @@ def train():
                 checkpoints_dir / "best_model.pth",
             )
 
-            print("  Saved new best model checkpoint.")
+            print("Saved new best model checkpoint")
 
-    torch.save(
-        {
-            "epoch": config["epochs"],
-            "model_state_dict": model.state_dict(),
-            "optimizer_state_dict": optimizer.state_dict(),
-            "config": config,
-        },
-        checkpoints_dir / "last_model.pth",
-    )
+    print("Training complete")
 
-    print("Training complete.")
 
 if __name__ == "__main__":
     train()
