@@ -13,6 +13,8 @@
 
 # dataset
 /dataset
+/experiments
+
 
 data/
 *.jpg

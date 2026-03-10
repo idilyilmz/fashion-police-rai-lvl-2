@@ -111,3 +111,128 @@ for image, mask in DataLoader(train_dataset):
     # train model
     pass
 ```
+
+## Training Pipeline
+
+### 1. Training Pipeline Overview
+
+The training pipeline is implemented in `src/training/train.py` and orchestrates the full lifecycle of a segmentation experiment:
+
+1. Load hyperparameters from `src/training/params.yaml`.
+2. Ensure dataset split files exist (or generate them deterministically if missing).
+3. Build train/validation datasets and PyTorch `DataLoader` instances.
+4. Initialize the segmentation model, optimizer, loss, and AMP scaler.
+5. Train for `epochs` iterations, validating after each epoch.
+6. Save best and final checkpoints.
+7. Persist run-level artifacts and append a global run summary for comparison.
+
+This flow keeps model training, evaluation, and experiment bookkeeping in a single reproducible process.
+
+### 2. Model Architecture (DeepLabV3 + ResNet50)
+
+Model creation is defined in `src/training/model.py` using torchvision's DeepLabV3 with a ResNet50 backbone:
+
+- Base model: `deeplabv3_resnet50(weights="DEFAULT")`
+- Task head adaptation: the final classifier convolution is replaced to output `num_classes` channels
+- Current label space: 9 semantic classes
+
+This architecture combines a strong pretrained encoder with a segmentation decoder that is adapted to the project's class taxonomy.
+
+### 3. Hyperparameter Configuration (`params.yaml`)
+
+Hyperparameters are configured in `src/training/params.yaml` and loaded at runtime through `src/training/config.py`.
+
+Typical fields include:
+
+```yaml
+learning_rate: 0.0001
+batch_size: 16
+num_workers: 4
+epochs: 1
+optimizer: adam
+image_size: 256
+num_classes: 9
+```
+
+Using a YAML config allows controlled experimentation without changing code.
+
+### 4. GPU Optimizations (mixed precision, channels_last, GPU resizing)
+
+The training script applies several GPU-focused optimizations:
+
+- Mixed precision training with `torch.autocast("cuda", ...)`.
+- Gradient scaling with `torch.cuda.amp.GradScaler` for numerical stability.
+- `channels_last` memory format for model/input tensors to improve throughput on compatible GPUs.
+- On-device resizing (`F.interpolate`) for images and masks:
+  - bilinear interpolation for input images
+  - nearest-neighbor interpolation for segmentation masks to preserve class IDs
+
+These optimizations reduce memory usage and improve training speed while preserving segmentation label integrity.
+
+### 5. Experiment Tracking System
+
+Each training execution automatically creates a new run directory under `experiments/`:
+
+```text
+experiments/
+  run_001/
+  run_002/
+  ...
+```
+
+Run IDs are assigned by scanning existing `run_XXX` directories and incrementing the highest index. For each run, the following artifacts are stored:
+
+- `config.yaml`: exact hyperparameters used in that run
+- `metrics.json`: summarized training results
+- `best_model.pth`: checkpoint with the lowest validation loss
+- `last_model.pth`: final checkpoint after the last epoch
+
+This structure ensures every run is self-contained and auditable.
+
+### 6. Metrics Logging and Run Comparison
+
+At the end of training, the pipeline writes run-level metrics and appends the same summary to a global CSV:
+
+- Per-run file: `experiments/run_XXX/metrics.json`
+- Global table: `experiments/results.csv`
+
+Tracked fields include:
+
+- `run_id`
+- `learning_rate`
+- `batch_size`
+- `optimizer`
+- `epochs`
+- `image_size`
+- `best_val_loss`
+- `final_val_acc`
+- `total_training_time`
+
+`results.csv` provides a compact experiment ledger that can be filtered/sorted for hyperparameter comparison.
+
+### 7. Running the Training Script
+
+Run training from the project root:
+
+```bash
+python src/training/train.py
+```
+
+Expected behavior:
+
+1. Load `params.yaml`.
+2. Prepare splits/dataloaders.
+3. Train and validate.
+4. Save checkpoints and experiment artifacts.
+5. Append the run row to `experiments/results.csv`.
+
+### 8. Reproducibility of Experiments
+
+The project enforces reproducibility through configuration and artifact capture:
+
+- Dataset split generation is deterministic when using the same seed.
+- The exact runtime configuration is snapshotted as `config.yaml` in each run directory.
+- Model checkpoints and scalar metrics are stored per run.
+- A cumulative CSV history enables consistent cross-run analysis.
+
+To reproduce a previous run, reuse the corresponding `experiments/run_XXX/config.yaml` values and execute the training script on the same dataset version.

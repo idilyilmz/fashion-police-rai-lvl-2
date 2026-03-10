@@ -12,8 +12,8 @@ from dataset import remap_mask, NEW_CLASSES
 
 def find_png_dirs(raw_root: Path) -> tuple[Path, Path]:
 
-    images_dir = raw_root / "png_images" / "IMAGES"
-    masks_dir = raw_root / "png_masks" / "MASKS"
+    images_dir = raw_root / "png_images"
+    masks_dir = raw_root / "png_masks"
 
     if not images_dir.exists():
         raise FileNotFoundError(f"Images dir not found: {images_dir}")
