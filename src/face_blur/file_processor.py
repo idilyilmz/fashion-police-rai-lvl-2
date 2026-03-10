@@ -1,0 +1,90 @@
+from pathlib import Path
+from tkinter import Tk, filedialog
+
+import face_recognition
+import cv2
+
+from face_blurrer import blur_face
+
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+MILLISECONDS_PER_SECOND = 1000
+VIDEO_FRAME_SAMPLE_STEP_SECONDS = 1
+VIDEO_START_SECOND = 0
+FRAME_INDEX_PADDING = 4
+FOLDER_ITERATION_START = 1
+
+def select_path() -> Path:
+	root = Tk()
+	root.withdraw()
+	selected_file = filedialog.askopenfilename(title="Select a file")
+	selected_folder = ""
+	if not selected_file:
+		selected_folder = filedialog.askdirectory(title="Select a folder")
+
+	root.destroy()
+
+	if not selected_file and not selected_folder:
+		raise SystemExit("No file or folder selected.")
+
+	selected_path = Path(selected_folder or selected_file).resolve()
+
+	if selected_path.is_dir():
+		process_folder(selected_path)
+		return selected_path
+	
+	determine_file_type(selected_path)
+	return selected_path
+
+	
+def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
+	extension = selected_path.suffix.lower()
+	if extension in IMAGE_EXTENSIONS:
+		process_image(selected_path)
+	elif extension in VIDEO_EXTENSIONS:
+		process_video(selected_path)
+	else:
+		if raise_on_unsupported:
+			raise SystemExit(f"Unsupported file type: {extension}")
+		print(f"Skipping unsupported file: {selected_path.name}")
+
+	return selected_path
+
+
+def process_image(path: Path):
+	blur_face(path, face_recognition.load_image_file(str(path)))
+
+
+def process_video(path: Path):
+	video = cv2.VideoCapture(str(path))
+	if not video.isOpened():
+		raise SystemExit(f"Could not open video: {path}")
+
+	second = VIDEO_START_SECOND
+	while True:
+		frame_count = video.get(cv2.CAP_PROP_FRAME_COUNT)
+		fps = video.get(cv2.CAP_PROP_FPS)
+		video_duration_seconds = frame_count / fps
+		
+		video.set(cv2.CAP_PROP_POS_MSEC, second * MILLISECONDS_PER_SECOND)
+		success, frame = video.read()
+		if not success:
+			break
+
+		frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+		frame_path = path.with_name(f"{path.stem}_sec_{second:0{FRAME_INDEX_PADDING}d}{path.suffix}")
+		print(f"Processing {frame_path.name}: {second}/{video_duration_seconds:.2f} seconds")
+		blur_face(frame_path, frame)
+		second += VIDEO_FRAME_SAMPLE_STEP_SECONDS
+
+	video.release()
+
+
+def process_folder(path: Path):
+	total_files = [file for file in path.iterdir() if file.is_file()]
+	for index, file in enumerate(path.iterdir(), start=FOLDER_ITERATION_START):
+		print(f"Processing {str(file.name)}: {index}/{len(total_files)}")
+		if file.is_file():
+			determine_file_type(file, raise_on_unsupported=False)
+
+select_path()
