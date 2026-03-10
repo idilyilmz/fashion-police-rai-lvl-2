@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 import time
 import faulthandler
+from functools import partial
 
 import torch
 from torch import nn
@@ -25,19 +26,21 @@ from dataset_splitter import find_png_dirs, generate_split, save_split_files
 
 faulthandler.enable()
 
+torch.backends.cudnn.benchmark = True
 
-def log(message):
+
+def log(msg):
     now = time.strftime("%H:%M:%S")
-    print(f"[{now}] {message}", flush=True)
+    print(f"[{now}] {msg}", flush=True)
 
 
 def ensure_splits_exist(
-    dataset_root: str | Path,
-    seed: int = 42,
-    train_ratio: float = 0.7,
-    val_ratio: float = 0.15,
-    test_ratio: float = 0.15,
-    force_regenerate: bool = False,
+    dataset_root,
+    seed=42,
+    train_ratio=0.7,
+    val_ratio=0.15,
+    test_ratio=0.15,
+    force_regenerate=False,
 ):
 
     dataset_root = Path(dataset_root)
@@ -63,7 +66,7 @@ def ensure_splits_exist(
 
     if len(image_files) != len(mask_files):
         raise RuntimeError(
-            f"Image/mask count mismatch: {len(image_files)} images vs {len(mask_files)} masks"
+            f"Image/mask mismatch: {len(image_files)} images vs {len(mask_files)} masks"
         )
 
     train_files, val_files, test_files = generate_split(
@@ -79,7 +82,7 @@ def ensure_splits_exist(
     log("Dataset splits generated")
 
 
-def collate_batch(batch, image_size):
+def collate_batch(batch):
 
     images, masks = zip(*batch)
 
@@ -93,22 +96,28 @@ def collate_batch(batch, image_size):
         for mask in masks
     ])
 
-    if image_size is not None:
-
-        images_tensor = F.interpolate(
-            images_tensor,
-            size=(image_size, image_size),
-            mode="bilinear",
-            align_corners=False,
-        )
-
-        masks_tensor = F.interpolate(
-            masks_tensor.unsqueeze(1).float(),
-            size=(image_size, image_size),
-            mode="nearest",
-        ).squeeze(1).long()
-
     return images_tensor, masks_tensor
+
+
+def gpu_resize(images, masks, image_size):
+
+    if image_size is None:
+        return images, masks
+
+    images = F.interpolate(
+        images,
+        size=(image_size, image_size),
+        mode="bilinear",
+        align_corners=False,
+    )
+
+    masks = F.interpolate(
+        masks.unsqueeze(1).float(),
+        size=(image_size, image_size),
+        mode="nearest",
+    ).squeeze(1).long()
+
+    return images, masks
 
 
 def run_epoch(
@@ -116,6 +125,8 @@ def run_epoch(
     dataloader,
     device,
     loss_fn,
+    scaler,
+    image_size,
     optimizer=None,
 ):
 
@@ -127,60 +138,58 @@ def run_epoch(
         model.eval()
 
     running_loss = 0.0
-    running_pixel_acc = 0.0
-    sample_count = 0
+    running_acc = 0.0
+    samples = 0
 
     for batch_idx, (images, masks) in enumerate(dataloader):
 
         log(f"Batch {batch_idx} loaded")
 
-        images = images.to(device)
-        masks = masks.to(device)
+        images = images.to(device, non_blocking=True)
+        masks = masks.to(device, non_blocking=True)
 
-        log("Batch moved to device")
+        images, masks = gpu_resize(images, masks, image_size)
+
+        images = images.to(memory_format=torch.channels_last)
 
         if is_training:
-            optimizer.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
 
         with torch.set_grad_enabled(is_training):
 
-            logits = model(images)["out"]
+            with torch.autocast("cuda", enabled=(device == "cuda")):
 
-            log("Forward pass complete")
+                logits = model(images)["out"]
 
-            if logits.shape[-2:] != masks.shape[-2:]:
+                if logits.shape[-2:] != masks.shape[-2:]:
 
-                logits = F.interpolate(
-                    logits,
-                    size=masks.shape[-2:],
-                    mode="bilinear",
-                    align_corners=False,
-                )
+                    logits = F.interpolate(
+                        logits,
+                        size=masks.shape[-2:],
+                        mode="bilinear",
+                        align_corners=False,
+                    )
 
-            loss = loss_fn(logits, masks)
+                loss = loss_fn(logits, masks)
 
             if is_training:
 
-                loss.backward()
-                optimizer.step()
-
-                log("Backward pass complete")
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
 
         batch_size = images.size(0)
-        sample_count += batch_size
+        samples += batch_size
 
         running_loss += loss.item() * batch_size
 
         preds = torch.argmax(logits, dim=1)
 
-        pixel_acc = (preds == masks).float().mean().item()
+        acc = (preds == masks).float().mean().item()
 
-        running_pixel_acc += pixel_acc * batch_size
+        running_acc += acc * batch_size
 
-    avg_loss = running_loss / sample_count
-    avg_pixel_acc = running_pixel_acc / sample_count
-
-    return avg_loss, avg_pixel_acc
+    return running_loss / samples, running_acc / samples
 
 
 def train():
@@ -196,45 +205,18 @@ def train():
 
     dataset_root = config.get("dataset_root", "dataset/segmentation")
     image_size = config.get("image_size")
-    batch_size = config.get("batch_size", 8)
-    num_workers = config.get("num_workers", 0)
+    batch_size = int(config.get("batch_size", 8))
+    num_workers = int(config.get("num_workers", 4))
 
-    seed = int(config.get("seed", 42))
-    train_ratio = float(config.get("train_ratio", 0.7))
-    val_ratio = float(config.get("val_ratio", 0.15))
-    test_ratio = float(config.get("test_ratio", 0.15))
-    force_regenerate_splits = bool(config.get("force_regenerate_splits", False))
-
-    log("Checking dataset splits")
-
-    ensure_splits_exist(
-        dataset_root=dataset_root,
-        seed=seed,
-        train_ratio=train_ratio,
-        val_ratio=val_ratio,
-        test_ratio=test_ratio,
-        force_regenerate=force_regenerate_splits,
-    )
-
-    log("Loading datasets")
-
-    dataset_start = time.time()
+    ensure_splits_exist(dataset_root)
 
     train_dataset = PeopleClothingDataset(dataset_root, split="train")
     val_dataset = PeopleClothingDataset(dataset_root, split="val")
 
-    log(f"Datasets loaded in {time.time() - dataset_start:.2f} seconds")
+    log(f"Train samples: {len(train_dataset)}")
+    log(f"Val samples: {len(val_dataset)}")
 
-    log("Testing first dataset sample")
-
-    sample_start = time.time()
-    sample_image, sample_mask = train_dataset[0]
-    log(
-        f"First sample loaded in {time.time() - sample_start:.2f}s "
-        f"image shape={sample_image.shape} mask shape={sample_mask.shape}"
-    )
-
-    log("Creating dataloaders")
+    collate_function = collate_batch
 
     train_loader = DataLoader(
         train_dataset,
@@ -242,7 +224,8 @@ def train():
         shuffle=True,
         num_workers=num_workers,
         pin_memory=(device == "cuda"),
-        collate_fn=lambda batch: collate_batch(batch, image_size),
+        persistent_workers=(num_workers > 0),
+        collate_fn=collate_function,
     )
 
     val_loader = DataLoader(
@@ -251,20 +234,15 @@ def train():
         shuffle=False,
         num_workers=num_workers,
         pin_memory=(device == "cuda"),
-        collate_fn=lambda batch: collate_batch(batch, image_size),
+        persistent_workers=(num_workers > 0),
+        collate_fn=collate_function,
     )
-
-    log("Testing dataloader iteration")
-
-    for i, batch in enumerate(train_loader):
-        log(f"Test batch {i} loaded")
-        if i == 2:
-            break
 
     log("Building model")
 
     model = get_model(config["num_classes"])
     model = model.to(device)
+    model = model.to(memory_format=torch.channels_last)
 
     optimizer = Adam(
         model.parameters(),
@@ -273,11 +251,7 @@ def train():
 
     loss_fn = nn.CrossEntropyLoss()
 
-    log("Training configuration")
-    log(str(config))
-
-    log(f"Train samples: {len(train_dataset)}")
-    log(f"Val samples: {len(val_dataset)}")
+    scaler = torch.cuda.amp.GradScaler(enabled=(device == "cuda"))
 
     if device == "cuda":
         log(f"GPU: {torch.cuda.get_device_name(0)}")
@@ -291,38 +265,38 @@ def train():
 
     for epoch in range(config["epochs"]):
 
-        log(f"Starting epoch {epoch+1}/{config['epochs']}")
+        log(f"Epoch {epoch+1}/{config['epochs']}")
 
         epoch_start = time.time()
 
         train_loss, train_acc = run_epoch(
-            model=model,
-            dataloader=train_loader,
-            device=device,
-            loss_fn=loss_fn,
-            optimizer=optimizer,
+            model,
+            train_loader,
+            device,
+            loss_fn,
+            scaler,
+            image_size,
+            optimizer,
         )
 
         val_loss, val_acc = run_epoch(
-            model=model,
-            dataloader=val_loader,
-            device=device,
-            loss_fn=loss_fn,
-            optimizer=None,
+            model,
+            val_loader,
+            device,
+            loss_fn,
+            scaler,
+            image_size,
+            None,
         )
 
         epoch_time = time.time() - epoch_start
 
         log(
-            f"train_loss={train_loss:.4f} train_pixel_acc={train_acc:.4f} "
-            f"val_loss={val_loss:.4f} val_pixel_acc={val_acc:.4f}"
+            f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} "
+            f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
         )
 
-        log(f"Epoch time: {epoch_time:.2f} seconds")
-
-        if device == "cuda":
-            mem = torch.cuda.memory_allocated() / 1e9
-            log(f"GPU memory allocated: {mem:.2f} GB")
+        log(f"Epoch time: {epoch_time:.2f}s")
 
         if val_loss < best_val_loss:
 
@@ -354,7 +328,7 @@ def train():
     total_time = time.time() - training_start
 
     log("Training complete")
-    log(f"Total training time: {total_time:.2f} seconds")
+    log(f"Total training time: {total_time:.2f}s")
 
 
 if __name__ == "__main__":
