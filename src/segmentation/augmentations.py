@@ -1,4 +1,4 @@
-import albumentations as A
+import albumentations
 from albumentations.pytorch import ToTensorV2
 
 # Augmentation pipeline for training and validation datasets during segmentation model training
@@ -8,17 +8,17 @@ def get_train_transforms(config):
 
     # If augmentation is disabled, just convert to tensor
     if not config["augmentation"]["enabled"]:
-        return A.Compose([ToTensorV2()])
+        return albumentations.Compose([ToTensorV2()])
     # Add augmentations based on config settings
     if config["augmentation"]["horizontal_flip"]:
-        transforms.append(A.HorizontalFlip(p=0.5))
+        transforms.append(albumentations.HorizontalFlip(p=0.5))
     # Vertical flip is less common for clothing, but we can include it as an option
     if config["augmentation"]["vertical_flip"]:
-        transforms.append(A.VerticalFlip(p=0.5))
+        transforms.append(albumentations.VerticalFlip(p=0.5))
 
     # Shift, scale, and rotate are common geometric augmentations
     transforms.append(
-        A.Affine(
+        albumentations.Affine(
             scale=(1 - config["augmentation"]["scale_limit"], 1 + config["augmentation"]["scale_limit"]),
             rotate=(-config["augmentation"]["rotation_limit"], config["augmentation"]["rotation_limit"]),
             translate_percent={"x": (-0.05, 0.05), "y": (-0.05, 0.05)},
@@ -28,14 +28,14 @@ def get_train_transforms(config):
 
     # Color jittering can help with lighting variations
     if config["augmentation"]["brightness_contrast"]:
-        transforms.append(A.RandomBrightnessContrast(p=0.3))
+        transforms.append(albumentations.RandomBrightnessContrast(p=0.3))
 
     crop_cfg = config["augmentation"].get("random_crop", {})
 
     # Random cropping can help the model learn to focus on different parts of the image
     if crop_cfg.get("enabled"):
         transforms.append(
-            A.RandomCrop(
+            albumentations.RandomCrop(
                 height=crop_cfg["height"],
                 width=crop_cfg["width"],
                 p=0.1
@@ -44,8 +44,8 @@ def get_train_transforms(config):
 
     transforms.append(ToTensorV2())
 
-    return A.Compose(transforms)
+    return albumentations.Compose(transforms)
 
 def get_val_transforms():
     """No augmentation for validation, just convert to tensor."""
-    return A.Compose([ToTensorV2()])
+    return albumentations.Compose([ToTensorV2()])
