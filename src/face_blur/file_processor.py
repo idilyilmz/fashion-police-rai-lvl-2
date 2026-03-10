@@ -12,6 +12,7 @@ MILLISECONDS_PER_SECOND = 1000
 VIDEO_FRAME_SAMPLE_STEP_SECONDS = 1
 VIDEO_START_SECOND = 0
 FRAME_INDEX_PADDING = 4
+FOLDER_ITERATION_START = 1
 
 def select_path() -> Path:
 	root = Tk()
@@ -75,7 +76,9 @@ def process_video(path: Path):
 
 
 def process_folder(path: Path):
-	for file in path.iterdir():
+	total_files = [file for file in path.iterdir() if file.is_file()]
+	for index, file in enumerate(path.iterdir(), start=FOLDER_ITERATION_START):
+		print(f"Processing {str(file.name)}: {index}/{len(total_files)}")
 		if file.is_file():
 			determine_file_type(file, raise_on_unsupported=False)
 
