@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 from tkinter import Tk, filedialog
 
@@ -66,7 +67,7 @@ def process_video(path: Path):
 	while True:
 		frame_count = video.get(cv2.CAP_PROP_FRAME_COUNT)
 		fps = video.get(cv2.CAP_PROP_FPS)
-		video_duration_seconds = frame_count / fps
+		video_duration_seconds = math.floor(frame_count / fps)
 		
 		video.set(cv2.CAP_PROP_POS_MSEC, second * MILLISECONDS_PER_SECOND)
 		success, frame = video.read()
@@ -75,7 +76,7 @@ def process_video(path: Path):
 
 		frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 		frame_path = path.with_name(f"{path.stem}_sec_{second:0{FRAME_INDEX_PADDING}d}{path.suffix}")
-		print(f"Processing {frame_path.name}: {second}/{video_duration_seconds:.2f} seconds")
+		print(f"Processing {frame_path.name}: {second}/{video_duration_seconds} seconds")
 		blur_face(frame_path, frame)
 		second += VIDEO_FRAME_SAMPLE_STEP_SECONDS
 
