@@ -153,7 +153,7 @@ class PeopleClothingDataset:
 
         # Apply augmentations if provided
         if self.transform:
-            augmented = self.transform(image=image, mask=mask) # Albumentations expects dict input and returns dict output
+            augmented = self.transform(image=image, mask=mask) # Implements augmentations for training and validation datasets during segmentation model training
             image = augmented["image"]
             mask = augmented["mask"]
 

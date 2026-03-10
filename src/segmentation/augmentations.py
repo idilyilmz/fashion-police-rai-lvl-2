@@ -9,11 +9,9 @@ def get_train_transforms(config):
     # If augmentation is disabled, just convert to tensor
     if not config["augmentation"]["enabled"]:
         return A.Compose([ToTensorV2()])
-    
     # Add augmentations based on config settings
     if config["augmentation"]["horizontal_flip"]:
         transforms.append(A.HorizontalFlip(p=0.5))
-
     # Vertical flip is less common for clothing, but we can include it as an option
     if config["augmentation"]["vertical_flip"]:
         transforms.append(A.VerticalFlip(p=0.5))
