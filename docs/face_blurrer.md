@@ -15,7 +15,7 @@ Current behavior fills each face rectangle with black. (The file name still says
 ## How It Works
 
 1. Opens a file picker (`tkinter`) so the user can choose an image.
-2. Loads the selected image using `face_recognition.load_image_file`.
+2. Loads the selected image using Pillow and converts it to an RGB NumPy array.
 3. Detects landmarks and full face boxes via `detect_face_area_and_landmarks`.
 4. Converts the NumPy image to a PIL image.
 5. Draws a black rectangle over each `(left, top, right, bottom)` face area.
@@ -24,7 +24,8 @@ Current behavior fills each face rectangle with black. (The file name still says
 ## Requirements
 
 - Python 3.x
-- `face_recognition`
+- `insightface`
+- `onnxruntime`
 - `Pillow`
 - A GUI-capable environment for the file dialog (`tkinter`)
 

@@ -1,8 +1,9 @@
 from pathlib import Path
 from tkinter import Tk, filedialog
 
-import face_recognition
 import cv2
+import numpy as np
+from PIL import Image
 
 from face_blurrer import blur_face
 
@@ -52,7 +53,8 @@ def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 
 
 def process_image(path: Path):
-	blur_face(path, face_recognition.load_image_file(str(path)))
+	image = np.array(Image.open(path).convert("RGB"))
+	blur_face(path, image)
 
 
 def process_video(path: Path):

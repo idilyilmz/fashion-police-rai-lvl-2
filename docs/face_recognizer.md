@@ -17,27 +17,19 @@ The module accepts an RGB image (`numpy.ndarray`) and returns:
 
 ## Detection Strategy
 
-Face detection uses a fallback chain to improve recall:
+Face detection uses InsightFace (`buffalo_l`) through `FaceAnalysis` with the CPU runtime provider.
 
-1. HOG with `number_of_times_to_upsample=1`
-2. HOG with `number_of_times_to_upsample=2`
-3. CNN with `number_of_times_to_upsample=1`
-
-The constants controlling this behavior are:
-
-- `HOG_UPSAMPLE_DEFAULT = 1`
-- `HOG_UPSAMPLE_FALLBACK = 2`
-- `CNN_UPSAMPLE_FALLBACK = 1`
+The module converts incoming RGB images to BGR before inference, because InsightFace expects BGR input.
 
 ## Public Functions
 
 ### `detect_face_locations(image)`
 
-Returns raw face locations from `face_recognition.face_locations` as:
+Returns raw face locations from InsightFace detections as:
 
 `[(top, right, bottom, left), ...]`
 
-It applies the HOG/CNN fallback sequence described above.
+Bounding boxes are converted from `(x1, y1, x2, y2)` to `(top, right, bottom, left)`.
 
 ### `face_areas_from_locations(image, face_locations)`
 
@@ -60,7 +52,7 @@ Returns:
 
 Runs one detection pass for locations, then computes:
 
-- `face_recognition.face_landmarks(image, face_locations=face_locations)`
+- InsightFace landmarks as `{"keypoints": [(x, y), ...]}`
 - `face_areas_from_locations(image, face_locations)`
 
 Returns:
@@ -79,15 +71,17 @@ Returns:
 ## Requirements
 
 - Python 3.x
-- `face_recognition`
+- `insightface`
+- `onnxruntime`
 
 ## Example Usage
 
 ```python
-import face_recognition
+import numpy as np
+from PIL import Image
 from face_recognizer import detect_face_area_and_landmarks
 
-image = face_recognition.load_image_file("person1.jpg")
+image = np.array(Image.open("person1.jpg").convert("RGB"))
 landmarks, face_areas = detect_face_area_and_landmarks(image)
 print(f"Detected {len(face_areas)} face(s)")
 ```
