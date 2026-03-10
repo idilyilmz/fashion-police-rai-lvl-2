@@ -39,6 +39,7 @@ def log(msg):
 
 
 def create_run_directory(experiments_dir: Path) -> tuple[str, Path]:
+    """Create the next sequential run directory (run_001, run_002, ...)."""
 
     experiments_dir.mkdir(parents=True, exist_ok=True)
 
@@ -67,18 +68,21 @@ def create_run_directory(experiments_dir: Path) -> tuple[str, Path]:
 
 
 def save_run_config(config: dict, config_path: Path) -> None:
+    """Persist the exact config used for this run for reproducibility."""
 
     with config_path.open("w", encoding="utf-8") as file:
         yaml.safe_dump(config, file, sort_keys=False)
 
 
 def save_run_metrics(metrics: dict, metrics_path: Path) -> None:
+    """Persist run metrics as JSON for easy per-run inspection."""
 
     with metrics_path.open("w", encoding="utf-8") as file:
         json.dump(metrics, file, indent=2)
 
 
 def append_results_csv(results_csv_path: Path, metrics: dict) -> None:
+    """Append this run to the global results table, creating headers once."""
 
     fieldnames = [
         "run_id",
@@ -113,6 +117,7 @@ def ensure_splits_exist(
 
     dataset_root = Path(dataset_root)
 
+    # Split files are treated as cached artifacts for reproducible runs.
     splits_dir = dataset_root / "splits"
     train_file = splits_dir / "train.txt"
     val_file = splits_dir / "val.txt"
@@ -137,6 +142,7 @@ def ensure_splits_exist(
             f"Image/mask mismatch: {len(image_files)} images vs {len(mask_files)} masks"
         )
 
+    # Deterministic split generation is controlled by the seed argument.
     train_files, val_files, test_files = generate_split(
         image_files=image_files,
         seed=seed,
@@ -151,14 +157,17 @@ def ensure_splits_exist(
 
 
 def collate_batch(batch):
+    """Convert numpy dataset samples into batched torch tensors."""
 
     images, masks = zip(*batch)
 
+    # Convert HWC uint8 images to normalized CHW float tensors.
     images_tensor = torch.stack([
         torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
         for img in images
     ])
 
+    # Masks remain integer class indices for CrossEntropyLoss.
     masks_tensor = torch.stack([
         torch.from_numpy(mask).long()
         for mask in masks
@@ -168,10 +177,12 @@ def collate_batch(batch):
 
 
 def gpu_resize(images, masks, image_size):
+    """Resize image/mask tensors on GPU to keep CPU workers lightweight."""
 
     if image_size is None:
         return images, masks
 
+    # Bilinear for images, nearest for masks to preserve class IDs.
     images = F.interpolate(
         images,
         size=(image_size, image_size),
@@ -198,6 +209,7 @@ def run_epoch(
     optimizer=None,
 ):
 
+    # Reuse the same loop for train and validation; optimizer toggles mode.
     is_training = optimizer is not None
 
     if is_training:
@@ -205,6 +217,7 @@ def run_epoch(
     else:
         model.eval()
 
+    # Aggregate weighted-by-batch metrics for epoch-level averages.
     running_loss = 0.0
     running_acc = 0.0
     samples = 0
@@ -225,6 +238,7 @@ def run_epoch(
 
         with torch.set_grad_enabled(is_training):
 
+            # Enable mixed precision only on CUDA for speed and memory savings.
             with torch.autocast("cuda", enabled=(device == "cuda")):
 
                 logits = model(images)["out"]
@@ -242,6 +256,7 @@ def run_epoch(
 
             if is_training:
 
+                # GradScaler keeps FP16 training numerically stable.
                 scaler.scale(loss).backward()
                 scaler.step(optimizer)
                 scaler.update()
@@ -251,6 +266,7 @@ def run_epoch(
 
         running_loss += loss.item() * batch_size
 
+        # Pixel accuracy over the full batch.
         preds = torch.argmax(logits, dim=1)
 
         acc = (preds == masks).float().mean().item()
@@ -267,6 +283,7 @@ def train():
     config_path = CURRENT_DIR / "params.yaml"
     config = load_config(config_path)
 
+    # Each call to train() gets a new run directory for traceable experiments.
     experiments_dir = PROJECT_ROOT / "experiments"
     run_id, run_dir = create_run_directory(experiments_dir)
     log(f"Created experiment run: {run_id}")
@@ -277,6 +294,7 @@ def train():
 
     log(f"Using device: {device}")
 
+    # Read commonly tuned hyperparameters once for consistent logging and outputs.
     dataset_root = config.get("dataset_root", "dataset/segmentation")
     image_size = config.get("image_size")
     batch_size = int(config.get("batch_size", 8))
@@ -292,6 +310,7 @@ def train():
 
     collate_function = collate_batch
 
+    # Keep train/val loader settings aligned except for shuffle.
     train_loader = DataLoader(
         train_dataset,
         batch_size=batch_size,
@@ -318,6 +337,7 @@ def train():
     model = model.to(device)
     model = model.to(memory_format=torch.channels_last)
 
+    # Optimizer remains configurable in metrics; current implementation uses Adam.
     optimizer = Adam(
         model.parameters(),
         lr=config["learning_rate"]
@@ -330,6 +350,7 @@ def train():
     if device == "cuda":
         log(f"GPU: {torch.cuda.get_device_name(0)}")
 
+    # Store checkpoints inside the run directory instead of a shared folder.
     best_checkpoint_path = run_dir / "best_model.pth"
     last_checkpoint_path = run_dir / "last_model.pth"
 
@@ -344,6 +365,7 @@ def train():
 
         epoch_start = time.time()
 
+        # One training pass followed by one validation pass per epoch.
         train_loss, train_acc = run_epoch(
             model,
             train_loader,
@@ -378,6 +400,7 @@ def train():
 
             best_val_loss = val_loss
 
+            # Save full training state for potential resume or analysis.
             torch.save(
                 {
                     "epoch": epoch + 1,
@@ -391,6 +414,7 @@ def train():
 
             log("Saved new best model checkpoint")
 
+    # Final checkpoint captures the terminal model state after all epochs.
     torch.save(
         {
             "epoch": config["epochs"],
@@ -401,6 +425,7 @@ def train():
         last_checkpoint_path,
     )
 
+    # Safety fallback: ensure best_model.pth always exists for downstream tooling.
     if not best_checkpoint_path.exists():
         torch.save(
             {
@@ -415,6 +440,7 @@ def train():
 
     total_time = time.time() - training_start
 
+    # Compact run summary for quick experiment comparison.
     run_metrics = {
         "run_id": run_id,
         "learning_rate": config.get("learning_rate"),
