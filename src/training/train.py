@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+import time
 
 import torch
 from torch import nn
@@ -9,6 +10,7 @@ from torch.optim import Adam
 
 from config import load_config
 from model import get_model
+
 
 CURRENT_DIR = Path(__file__).resolve().parent
 SRC_DIR = CURRENT_DIR.parent
@@ -34,6 +36,7 @@ def ensure_splits_exist(
 
     dataset_root = Path(dataset_root)
     splits_dir = dataset_root / "splits"
+
     train_file = splits_dir / "train.txt"
     val_file = splits_dir / "val.txt"
     test_file = splits_dir / "test.txt"
@@ -42,6 +45,7 @@ def ensure_splits_exist(
         return
 
     images_dir, masks_dir = find_png_dirs(dataset_root)
+
     image_files = sorted(images_dir.glob("*.png"))
     mask_files = sorted(masks_dir.glob("*.png"))
 
@@ -79,6 +83,7 @@ def collate_fn(batch, image_size: int | None):
     ])
 
     if image_size is not None:
+
         images_tensor = F.interpolate(
             images_tensor,
             size=(image_size, image_size),
@@ -130,6 +135,7 @@ def run_epoch(
                 logits = model(images)["out"]
 
                 if logits.shape[-2:] != masks.shape[-2:]:
+
                     logits = F.interpolate(
                         logits,
                         size=masks.shape[-2:],
@@ -146,11 +152,13 @@ def run_epoch(
                 scaler.update()
 
         batch_size = images.size(0)
+
         sample_count += batch_size
         running_loss += loss.item() * batch_size
 
         preds = torch.argmax(logits, dim=1)
         pixel_acc = (preds == masks).float().mean().item()
+
         running_pixel_acc += pixel_acc * batch_size
 
     avg_loss = running_loss / sample_count
@@ -168,14 +176,15 @@ def train():
 
     dataset_root = config.get("dataset_root", "dataset/segmentation")
     image_size = config.get("image_size")
-    batch_size = config.get("batch_size", 8)
 
+    batch_size = config.get("batch_size", 8)
     num_workers = config.get("num_workers", 4)
 
     seed = int(config.get("seed", 42))
     train_ratio = float(config.get("train_ratio", 0.7))
     val_ratio = float(config.get("val_ratio", 0.15))
     test_ratio = float(config.get("test_ratio", 0.15))
+
     force_regenerate_splits = bool(config.get("force_regenerate_splits", False))
 
     ensure_splits_exist(
@@ -237,9 +246,13 @@ def train():
 
     best_val_loss = float("inf")
 
+    training_start_time = time.time()
+
     for epoch in range(config["epochs"]):
 
-        print(f"Epoch {epoch+1}/{config['epochs']}")
+        epoch_start_time = time.time()
+
+        print(f"\nEpoch {epoch+1}/{config['epochs']}")
 
         train_loss, train_acc = run_epoch(
             model,
@@ -259,10 +272,24 @@ def train():
             None
         )
 
+        epoch_time = time.time() - epoch_start_time
+
+        elapsed = time.time() - training_start_time
+        epochs_done = epoch + 1
+        avg_epoch_time = elapsed / epochs_done
+        epochs_left = config["epochs"] - epochs_done
+
+        eta = avg_epoch_time * epochs_left
+
+        eta_minutes = int(eta // 60)
+        eta_seconds = int(eta % 60)
+
         print(
             f"train_loss={train_loss:.4f} train_pixel_acc={train_acc:.4f} | "
             f"val_loss={val_loss:.4f} val_pixel_acc={val_acc:.4f}"
         )
+
+        print(f"Epoch time: {epoch_time:.2f} sec | ETA: {eta_minutes}m {eta_seconds}s")
 
         if val_loss < best_val_loss:
 
@@ -281,7 +308,14 @@ def train():
 
             print("Saved new best model checkpoint")
 
-    print("Training complete")
+    total_time = time.time() - training_start_time
+
+    hours = int(total_time // 3600)
+    minutes = int((total_time % 3600) // 60)
+    seconds = int(total_time % 60)
+
+    print("\nTraining complete")
+    print(f"Total training time: {hours}h {minutes}m {seconds}s")
 
 
 if __name__ == "__main__":
