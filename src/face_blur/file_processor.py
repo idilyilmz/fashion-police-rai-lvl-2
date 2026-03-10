@@ -62,14 +62,19 @@ def process_video(path: Path):
 
 	second = VIDEO_START_SECOND
 	while True:
+		frame_count = video.get(cv2.CAP_PROP_FRAME_COUNT)
+		fps = video.get(cv2.CAP_PROP_FPS)
+		video_duration_seconds = frame_count / fps
+		
 		video.set(cv2.CAP_PROP_POS_MSEC, second * MILLISECONDS_PER_SECOND)
 		success, frame = video.read()
 		if not success:
 			break
 
-		frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+		frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 		frame_path = path.with_name(f"{path.stem}_sec_{second:0{FRAME_INDEX_PADDING}d}{path.suffix}")
-		blur_face(frame_path, frame_rgb)
+		print(f"Processing {frame_path.name}: {second}/{video_duration_seconds:.2f} seconds")
+		blur_face(frame_path, frame)
 		second += VIDEO_FRAME_SAMPLE_STEP_SECONDS
 
 	video.release()
