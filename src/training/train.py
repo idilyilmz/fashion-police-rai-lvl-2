@@ -15,6 +15,7 @@ from torch.optim import Adam
 
 from config import load_config
 from model import get_model
+from evaluation.metrics import mean_iou
 
 
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -93,6 +94,7 @@ def append_results_csv(results_csv_path: Path, metrics: dict) -> None:
         "image_size",
         "best_val_loss",
         "final_val_acc",
+        "final_val_miou",
         "total_training_time",
     ]
 
@@ -206,6 +208,8 @@ def run_epoch(
     loss_fn,
     scaler,
     image_size,
+    num_classes,
+    compute_miou,  # NEW: flag to enable/disable mIoU computation
     optimizer=None,
 ):
 
@@ -220,6 +224,11 @@ def run_epoch(
     # Aggregate weighted-by-batch metrics for epoch-level averages.
     running_loss = 0.0
     running_acc = 0.0
+
+    # Only initialize mIoU accumulator if enabled
+    if compute_miou:
+        running_miou = 0.0
+
     samples = 0
 
     for batch_idx, (images, masks) in enumerate(dataloader):
@@ -273,7 +282,16 @@ def run_epoch(
 
         running_acc += acc * batch_size
 
-    return running_loss / samples, running_acc / samples
+        # Optional mIoU calculation
+        if compute_miou:
+            miou, _ = mean_iou(preds, masks, num_classes)
+            running_miou += miou * batch_size
+
+    # Return metrics depending on configuration
+    if compute_miou:
+        return running_loss / samples, running_acc / samples, running_miou / samples
+    else:
+        return running_loss / samples, running_acc / samples, None
 
 
 def train():
@@ -282,6 +300,9 @@ def train():
 
     config_path = CURRENT_DIR / "params.yaml"
     config = load_config(config_path)
+
+    # NEW: optional mIoU calculation controlled via config
+    compute_miou = config.get("compute_miou", True)
 
     # Each call to train() gets a new run directory for traceable experiments.
     experiments_dir = PROJECT_ROOT / "experiments"
@@ -366,33 +387,44 @@ def train():
         epoch_start = time.time()
 
         # One training pass followed by one validation pass per epoch.
-        train_loss, train_acc = run_epoch(
+        train_loss, train_acc, train_miou = run_epoch(
             model,
             train_loader,
             device,
             loss_fn,
             scaler,
             image_size,
+            config["num_classes"],
+            compute_miou,
             optimizer,
         )
 
-        val_loss, val_acc = run_epoch(
+        val_loss, val_acc, val_miou = run_epoch(
             model,
             val_loader,
             device,
             loss_fn,
             scaler,
             image_size,
+            config["num_classes"],
+            compute_miou,
             None,
         )
 
         epoch_time = time.time() - epoch_start
         final_val_acc = val_acc
 
-        log(
-            f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} "
-            f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
-        )
+        # Logging adapts automatically depending on whether mIoU is enabled
+        if compute_miou:
+            log(
+                f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} train_miou={train_miou:.4f} "
+                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f} val_miou={val_miou:.4f}"
+            )
+        else:
+            log(
+                f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} "
+                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
+            )
 
         log(f"Epoch time: {epoch_time:.2f}s")
 
@@ -450,6 +482,7 @@ def train():
         "image_size": image_size,
         "best_val_loss": best_val_loss,
         "final_val_acc": final_val_acc,
+        "final_val_miou": val_miou,
         "total_training_time": total_time,
     }
 

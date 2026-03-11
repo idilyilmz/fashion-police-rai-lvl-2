@@ -281,3 +281,102 @@ The project enforces reproducibility through configuration and artifact capture:
 - A cumulative CSV history enables consistent cross-run analysis.
 
 To reproduce a previous run, reuse the corresponding `experiments/run_XXX/config.yaml` values and execute the training script on the same dataset version.
+
+## Segmentation Evaluation Metrics
+
+Model performance is evaluated using two complementary metrics: **pixel accuracy** and **mean Intersection over Union (mIoU)**. Both are computed during every training and validation epoch. The implementation lives in `src/evaluation/metrics.py`.
+
+### Pixel Accuracy
+
+Pixel accuracy measures the fraction of correctly classified pixels across the entire image:
+
+$$\text{Pixel Accuracy} = \frac{\sum \text{correctly classified pixels}}{\text{total pixels}}$$
+
+```python
+def pixel_accuracy(preds: torch.Tensor, targets: torch.Tensor) -> float:
+    correct = (preds == targets).sum().item()
+    total = targets.numel()
+    return correct / total
+```
+
+**Limitation in class-imbalanced datasets:** Because the background class accounts for roughly 76–77% of all pixels in this dataset, a model that predicts background for every pixel would achieve over 76% pixel accuracy while learning nothing useful about clothing categories. Pixel accuracy is therefore a poor standalone indicator of segmentation quality when class distributions are skewed.
+
+### Mean Intersection over Union (mIoU)
+
+IoU (also called the Jaccard index) measures the overlap between predicted and ground-truth regions for a single class:
+
+$$\text{IoU}_c = \frac{|\text{Prediction}_c \cap \text{Ground Truth}_c|}{|\text{Prediction}_c \cup \text{Ground Truth}_c|}$$
+
+mIoU averages this score across all classes, giving equal weight to each class regardless of how many pixels it occupies:
+
+$$\text{mIoU} = \frac{1}{C} \sum_{c=0}^{C-1} \text{IoU}_c$$
+
+```python
+def intersection_and_union(preds, targets, num_classes):
+    intersection = torch.zeros(num_classes)
+    union = torch.zeros(num_classes)
+    for cls in range(num_classes):
+        pred_cls = preds == cls
+        target_cls = targets == cls
+        intersection[cls] = torch.logical_and(pred_cls, target_cls).sum().item()
+        union[cls] = torch.logical_or(pred_cls, target_cls).sum().item()
+    return intersection, union
+
+def mean_iou(preds, targets, num_classes):
+    intersection, union = intersection_and_union(preds, targets, num_classes)
+    iou = intersection / (union + 1e-6)   # epsilon avoids division by zero
+    return torch.mean(iou).item(), iou
+```
+
+Because mIoU treats every class equally, rare classes such as shoes and accessories contribute just as much to the final score as the dominant background class. This makes mIoU a far more informative metric for class-imbalanced segmentation tasks.
+
+### Metrics During Training
+
+Both metrics are computed in `run_epoch()` inside `src/training/train.py` at the end of each batch and aggregated across the epoch. mIoU computation can be toggled via the `compute_miou` flag in `params.yaml` to reduce overhead during exploratory runs.
+
+```python
+# Pixel accuracy (always computed)
+preds = torch.argmax(logits, dim=1)
+acc = (preds == masks).float().mean().item()
+
+# mIoU (computed only when compute_miou=true)
+if compute_miou:
+    batch_miou, _ = mean_iou(preds, masks, num_classes)
+```
+
+### Example Training Log Output
+
+A typical epoch log line looks like:
+
+```
+[12:03:45] Epoch 1/30 | train_loss=0.4821 train_acc=0.7912 train_miou=0.3104 | val_loss=0.5103 val_acc=0.7756 val_miou=0.2987
+```
+
+When `compute_miou` is disabled, the mIoU fields are omitted:
+
+```
+[12:03:45] Epoch 1/30 | train_loss=0.4821 train_acc=0.7912 | val_loss=0.5103 val_acc=0.7756
+```
+
+### Persisted Metrics
+
+At the end of each run, the final metric values are written to two locations:
+
+- **Per-run file** — `experiments/run_XXX/metrics.json`:
+
+```json
+{
+  "run_id": "run_002",
+  "learning_rate": 0.0001,
+  "batch_size": 16,
+  "optimizer": "adam",
+  "epochs": 30,
+  "image_size": 256,
+  "best_val_loss": 0.4103,
+  "final_val_acc": 0.8214,
+  "final_val_miou": 0.3512,
+  "total_training_time": 1823.4
+}
+```
+
+- **Global run table** — `experiments/results.csv`: every run appends one row, enabling quick cross-run comparison by sorting on `best_val_loss` or `final_val_miou`.
