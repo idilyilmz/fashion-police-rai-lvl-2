@@ -99,6 +99,51 @@ Pixel distribution for Train:
   ...
 ```
 
+## Pixel Distribution Analysis
+
+To understand potential class imbalance in the dataset, the pixel distribution per class was analyzed after remapping the original 59 classes to the simplified 9-class taxonomy.
+
+The analysis was performed separately for the train, validation and test splits. The resulting distributions are visualized below.
+
+### Train Split
+
+![Train Pixel Distribution](images/train_pixel_distribution.png)
+
+### Validation Split
+
+![Validation Pixel Distribution](images/val_pixel_distribution.png)
+
+### Test Split
+
+![Test Pixel Distribution](images/test_pixel_distribution.png)
+
+### Observations
+
+The three splits show nearly identical pixel distributions, indicating that the dataset splitting process preserves the overall class distribution and does not introduce distribution shift between training and evaluation data.
+
+A strong pixel-level class imbalance is visible:
+
+- The **background class dominates the dataset (~76–77% of all pixels)**.
+- **Upper body clothing (~6–7%)** is the most common clothing category.
+- **Lower body (~5%) and full body (~3–4%)** are moderately represented.
+- **Shoes (~1%) and accessories (~2%) are strongly underrepresented**.
+- **Skin (~3%) and hair (~1–2%)** appear regularly but still form a small portion of the total pixel count.
+- The **other class contains almost no pixels**, indicating that most original classes are successfully mapped to the defined taxonomy.
+
+### Implications for Training
+
+The strong class imbalance may negatively affect segmentation performance:
+
+- The model may learn to predict **background too frequently**, since it dominates the loss.
+- Small or rare classes such as **shoes and accessories** may receive insufficient training signal.
+
+Possible mitigation strategies include:
+
+- class-weighted loss functions
+- focal loss
+- targeted data augmentation
+- oversampling images containing rare classes
+
 ## Integration with Training Pipeline
 
 When training, always specify the split:
