@@ -1,69 +1,65 @@
-# Explainable AI – Heatmaps using Grad-CAM
+# Explainable AI – Heatmap Visualization with Grad-CAM
 
 ## Overview
 
-To better understand how the gender classification model makes its predictions, an explainability method called **Grad-CAM (Gradient-weighted Class Activation Mapping)** was implemented.
+To improve the transparency of the gender classification model, an explainability technique called **Grad-CAM (Gradient-weighted Class Activation Mapping)** was implemented.
 
-Grad-CAM generates **heatmaps** that highlight the regions of an image that contribute the most to the model's prediction.
+Grad-CAM generates **visual heatmaps** that highlight which regions of an image contribute most to the model’s prediction. This allows us to verify whether the model focuses on relevant facial features rather than irrelevant information such as the background.
 
-This allows us to verify whether the model focuses on **relevant facial features** instead of irrelevant elements such as the background.
+This functionality helps to:
 
-This contributes to:
-
-- Model transparency
-- Model validation
-- Detecting potential bias
-- Understanding model behavior
+* Increase model transparency
+* Understand model behavior
+* Detect possible bias
+* Validate whether the model learns meaningful patterns
 
 ---
 
 # What is Grad-CAM?
 
-Grad-CAM is an explainability technique for **Convolutional Neural Networks (CNNs)**.
+Grad-CAM is an explainability method designed for **Convolutional Neural Networks (CNNs)**.
 
-It works by:
+The method works by:
 
-1. Calculating gradients of the predicted class
-2. Using these gradients to weight the feature maps of the final convolutional layer
-3. Producing a heatmap that shows which regions influenced the decision
+1. Computing gradients of the predicted class
+2. Using these gradients to weight the feature maps of the last convolutional layer
+3. Generating a heatmap that highlights the most influential image regions
+4. Overlaying this heatmap on the original image
 
-The heatmap is then projected on top of the original image.
+### Heatmap color interpretation
 
-Color interpretation:
-
-- **Red / Yellow** → highly important for prediction  
-- **Green** → moderately important  
-- **Blue** → low importance
+| Color         | Meaning                        |
+| ------------- | ------------------------------ |
+| Red / Yellow  | Strong influence on prediction |
+| Green         | Medium influence               |
+| Blue / Purple | Low influence                  |
 
 ---
 
 # Implementation
 
-The following components were added to the project:
+The following components were implemented in the project:
 
 ```
-
 src/gender_model/
 ├── train_model.py
 ├── gradcam.py
 └── generate_heatmaps.py
-
 ```
 
 ### train_model.py
 
 Responsible for:
 
-- Training the CNN model (ResNet18)
-- Saving the trained model
-- Loading the trained model for inference
+* Training the gender classification model
+* Using a **ResNet18 architecture**
+* Saving the trained model
+* Loading the model for inference
 
-The model is saved in:
+The trained model is saved in:
 
 ```
-
 models/gender_model.pth
-
 ```
 
 ---
@@ -72,156 +68,175 @@ models/gender_model.pth
 
 This file implements the **Grad-CAM algorithm**.
 
-Responsibilities:
+Responsibilities include:
 
-- Hook into the last convolutional layer
-- Capture activations and gradients
-- Compute class activation maps
-- Normalize the resulting heatmap
+* Hooking into the final convolutional layer (`layer4`)
+* Capturing gradients and activations
+* Computing the class activation map
+* Normalizing the heatmap
 
 ---
 
 ### generate_heatmaps.py
 
-This script generates heatmaps for input images.
+This script automatically processes images from the **test_images** folder.
 
 Steps performed:
 
 1. Load the trained model
-2. Select the last convolutional layer (`layer4`)
-3. Run Grad-CAM on an input image
-4. Generate a heatmap
-5. Overlay the heatmap on the original image
-6. Save the result
+2. Predict the class (Male / Female)
+3. Compute Grad-CAM heatmap
+4. Overlay the heatmap on the original image
+5. Save the resulting image
+6. Store prediction results in a CSV file
 
-Generated heatmaps are stored in:
+Output files are stored in:
 
 ```
-
 reports/heatmaps/
+```
 
+Example output:
+
+```
+reports/
+└── heatmaps/
+    ├── 1_heatmap.jpg
+    ├── 2_heatmap.jpg
+    ├── 3_heatmap.jpg
+    ├── ...
+    ├── 10_heatmap.jpg
+    └── predictions.csv
 ```
 
 ---
 
-# How to Generate a Heatmap
+# How to Generate Heatmaps
 
-### Step 1 – Train the model
+## Step 1 – Train the model
 
-Run the training script:
+Run:
 
 ```
-
 python src/gender_model/train_model.py
-
 ```
 
-This creates the trained model file:
+This generates the trained model file:
 
 ```
-
 models/gender_model.pth
-
 ```
 
 ---
 
-### Step 2 – Add a test image
+## Step 2 – Add test images
 
-Place an image in the project root directory:
+Place images inside the following folder:
 
 ```
+test_images/
+```
 
-test_image.jpg
+Example:
 
+```
+test_images/
+├── 1.jpg
+├── 2.jpg
+├── 3.png
+├── ...
 ```
 
 ---
 
-### Step 3 – Generate the heatmap
+## Step 3 – Generate heatmaps
 
-Run the heatmap script:
+Run the script:
 
 ```
-
 python src/gender_model/generate_heatmaps.py
-
 ```
 
-The generated heatmap will be saved to:
+The script will:
+
+* Predict the gender
+* Generate Grad-CAM heatmaps
+* Save the results
+
+Example console output:
 
 ```
-
-reports/heatmaps/test_image_heatmap.jpg
-
+3.png -> Female (99.99%) | saved as 3_heatmap.jpg
+4.jpeg -> Female (100.00%) | saved as 4_heatmap.jpg
+5.jpg -> Female (100.00%) | saved as 5_heatmap.jpg
+6.png -> Male (96.72%) | saved as 6_heatmap.jpg
 ```
 
 ---
 
-# Example Result
+# Example Results
 
-Below is an example of a generated Grad-CAM heatmap:
+Below are examples of generated heatmaps.
 
-*(Insert generated heatmap image here)*
+*(Insert some of the generated heatmaps here)*
 
-The highlighted regions show where the model focuses when predicting gender.
+The heatmaps show that the model focuses mainly on:
 
-In most cases, the model focuses on:
+* Jawline
+* Nose
+* Eyes
+* Mouth
+* Facial structure
 
-- Jawline
-- Cheek structure
-- Nose
-- Mouth
-- Eye region
+These are relevant facial features, indicating that the model bases its predictions on meaningful information rather than background artifacts.
 
-These are **relevant facial features**, indicating that the model is learning meaningful patterns.
+<img src="../reports/heatmaps/3_heatmap.jpg" width="250">
+<img src="../reports/heatmaps/4_heatmap.jpg" width="250">
+<img src="../reports/heatmaps/5_heatmap.jpg" width="250">
+<img src="../reports/heatmaps/6_heatmap.jpg" width="250">
+
+---
+
+# Prediction Results
+
+The script also generates a file:
+
+```
+reports/heatmaps/predictions.csv
+```
+
+This file contains:
+
+| filename | predicted_class | confidence | heatmap_file  |
+| -------- | --------------- | ---------- | ------------- |
+| 1.jpg    | Female          | 0.9998     | 1_heatmap.jpg |
+| 2.jpg    | Male            | 0.9821     | 2_heatmap.jpg |
+
+This allows further analysis of model predictions.
 
 ---
 
 # Validation of Model Behavior
 
-The generated heatmaps confirm that the model:
+The Grad-CAM heatmaps demonstrate that the model:
 
-- Focuses on **facial features**
-- Does **not rely heavily on the background**
-- Uses **structural facial information**
+* Focuses primarily on **facial regions**
+* Does not rely on background patterns
+* Uses **structural facial features** to make predictions
 
-This suggests that the model is learning meaningful visual patterns rather than dataset artifacts.
-
----
-
-# Acceptance Criteria
-
-The following acceptance criteria were achieved:
-
-✔ Heatmaps can be generated for arbitrary test images  
-✔ Heatmaps are correctly projected onto the original image  
-✔ Activation regions are clearly visible  
-✔ Multiple images can be analyzed and saved  
-✔ Results are documented
+This confirms that the model learns meaningful patterns.
 
 ---
 
-# Future Improvements
-
-Possible improvements include:
-
-- Generating heatmaps for **multiple test images automatically**
-- Integrating heatmaps into a **visual evaluation dashboard**
-- Comparing Grad-CAM results across different model architectures
-- Detecting dataset bias through explainability analysis
-
----
 
 # Conclusion
 
-Grad-CAM provides valuable insight into how the gender classification model makes decisions.
+Grad-CAM provides a clear visual explanation of how the gender classification model makes decisions.
 
-By visualizing the regions that influence predictions, we gain:
+By visualizing important image regions, we gain:
 
-- Increased model transparency
-- Better validation of learned features
-- Greater confidence in the model’s behavior
+* Better model transparency
+* Improved validation of learned features
+* Greater trust in the AI system
 
-This makes Grad-CAM an important tool for evaluating and explaining AI models.
-
+Explainability techniques like Grad-CAM are essential for evaluating and understanding machine learning models.

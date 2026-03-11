@@ -1,0 +1,11 @@
+filename,predicted_class,confidence,heatmap_file
+1.jpeg,Female,1.0,1_heatmap.jpg
+10.jpeg,Female,1.0,10_heatmap.jpg
+2.jpg,Female,1.0,2_heatmap.jpg
+3.png,Female,0.9999,3_heatmap.jpg
+4.jpeg,Female,1.0,4_heatmap.jpg
+5.jpg,Female,1.0,5_heatmap.jpg
+6.png,Male,0.9672,6_heatmap.jpg
+7.jpeg,Male,0.9992,7_heatmap.jpg
+8.jpg,Male,1.0,8_heatmap.jpg
+9.png,Male,0.9998,9_heatmap.jpg
