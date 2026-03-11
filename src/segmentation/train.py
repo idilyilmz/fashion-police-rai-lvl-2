@@ -1,0 +1,163 @@
+"""
+Segmentation model training entry point.
+
+Model-specific responsibilities handled here:
+  - Loading the segmentation dataset and splits
+  - Defining prepare_batch (moves tensors to device + GPU resize)
+  - Calling the shared train_loop from src/training/trainer.py
+
+Everything else (run directories, checkpointing, metrics) is in trainer.py.
+"""
+
+from pathlib import Path
+import sys
+import faulthandler
+
+import torch
+from torch import nn
+from torch.utils.data import DataLoader
+
+CURRENT_DIR = Path(__file__).resolve().parent
+SRC_DIR = CURRENT_DIR.parent
+PROJECT_ROOT = SRC_DIR.parent
+
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from training.config import load_config
+from training.trainer import log, gpu_resize, train_loop
+from segmentation.model import get_model
+from dataset import PeopleClothingDataset
+from dataset_splitter import find_png_dirs, generate_split, save_split_files
+
+
+faulthandler.enable()
+torch.backends.cudnn.benchmark = True
+
+EXPERIMENTS_DIR = CURRENT_DIR / "experiments"
+
+
+def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bool = False) -> None:
+
+    splits_dir = dataset_root / "splits"
+    train_file = splits_dir / "train.txt"
+    val_file   = splits_dir / "val.txt"
+    test_file  = splits_dir / "test.txt"
+
+    if not force_regenerate and train_file.exists() and val_file.exists() and test_file.exists():
+        log("Dataset splits already exist")
+        return
+
+    log("Generating dataset splits")
+
+    images_dir, masks_dir = find_png_dirs(dataset_root)
+    image_files = sorted(images_dir.glob("*.png"))
+    mask_files  = sorted(masks_dir.glob("*.png"))
+
+    if len(image_files) == 0:
+        raise RuntimeError(f"No PNG images found in {images_dir}")
+
+    if len(image_files) != len(mask_files):
+        raise RuntimeError(
+            f"Image/mask mismatch: {len(image_files)} images vs {len(mask_files)} masks"
+        )
+
+    train_files, val_files, test_files = generate_split(
+        image_files=image_files,
+        seed=seed,
+        train_ratio=0.7,
+        val_ratio=0.15,
+        test_ratio=0.15,
+    )
+
+    save_split_files(dataset_root, train_files, val_files, test_files)
+    log("Dataset splits generated")
+
+
+def collate_batch(batch):
+    """Convert numpy dataset samples into batched torch tensors."""
+    images, masks = zip(*batch)
+
+    images_tensor = torch.stack([
+        torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
+        for img in images
+    ])
+
+    masks_tensor = torch.stack([
+        torch.from_numpy(mask).long()
+        for mask in masks
+    ])
+
+    return images_tensor, masks_tensor
+
+
+def make_prepare_batch(image_size: int | None):
+    """Return a prepare_batch_fn closure for the segmentation task."""
+
+    def prepare_batch(batch, device):
+        images, masks = batch
+        images = images.to(device, non_blocking=True)
+        masks  = masks.to(device, non_blocking=True)
+        images, masks = gpu_resize(images, masks, image_size)
+        return images, masks
+
+    return prepare_batch
+
+
+def train() -> None:
+
+    log("Starting segmentation training")
+
+    config_path = CURRENT_DIR / "params.yaml"
+    config = load_config(config_path)
+
+    dataset_root = Path(config.get("dataset_root", "dataset/segmentation"))
+    batch_size   = int(config.get("batch_size", 8))
+    num_workers  = int(config.get("num_workers", 4))
+    image_size   = config.get("image_size")
+
+    ensure_splits_exist(dataset_root)
+
+    train_dataset = PeopleClothingDataset(dataset_root, split="train")
+    val_dataset   = PeopleClothingDataset(dataset_root, split="val")
+
+    log(f"Train samples: {len(train_dataset)}")
+    log(f"Val samples:   {len(val_dataset)}")
+
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=True,
+        persistent_workers=(num_workers > 0),
+        collate_fn=collate_batch,
+    )
+
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=True,
+        persistent_workers=(num_workers > 0),
+        collate_fn=collate_batch,
+    )
+
+    model = get_model(config["num_classes"])
+
+    loss_fn = nn.CrossEntropyLoss()
+
+    train_loop(
+        model=model,
+        train_loader=train_loader,
+        val_loader=val_loader,
+        loss_fn=loss_fn,
+        config=config,
+        experiments_dir=EXPERIMENTS_DIR,
+        prepare_batch_fn=make_prepare_batch(image_size),
+    )
+
+
+if __name__ == "__main__":
+    train()
