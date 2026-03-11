@@ -1,0 +1,6 @@
+learning_rate: 0.001
+batch_size: 4
+optimizer: adam
+epochs: 1
+image_size: 16
+num_classes: 2

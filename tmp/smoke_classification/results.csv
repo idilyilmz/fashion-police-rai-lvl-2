@@ -1,0 +1,2 @@
+run_id,learning_rate,batch_size,optimizer,epochs,image_size,best_val_loss,final_val_acc,final_val_miou,total_training_time
+run_001,0.001,4,adam,1,16,0.5683746337890625,0.75,,0.49437665939331055

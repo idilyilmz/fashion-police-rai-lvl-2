@@ -136,6 +136,23 @@ def make_prepare_batch(image_size: int | None):
     return prepare_batch
 
 
+def prepare_segmentation_logits(logits, targets: torch.Tensor) -> torch.Tensor:
+    """Normalize segmentation model outputs to plain [N, C, H, W] logits."""
+
+    if isinstance(logits, dict):
+        logits = logits["out"]
+
+    if logits.ndim >= 4 and logits.shape[-2:] != targets.shape[-2:]:
+        logits = F.interpolate(
+            logits,
+            size=targets.shape[-2:],
+            mode="bilinear",
+            align_corners=False,
+        )
+
+    return logits
+
+
 def train() -> None:
 
     log("Starting segmentation training")
@@ -156,12 +173,14 @@ def train() -> None:
     log(f"Train samples: {len(train_dataset)}")
     log(f"Val samples:   {len(val_dataset)}")
 
+    use_pin_memory = torch.cuda.is_available()
+
     train_loader = DataLoader(
         train_dataset,
         batch_size=batch_size,
         shuffle=True,
         num_workers=num_workers,
-        pin_memory=True,
+        pin_memory=use_pin_memory,
         persistent_workers=(num_workers > 0),
         collate_fn=collate_batch,
     )
@@ -171,7 +190,7 @@ def train() -> None:
         batch_size=batch_size,
         shuffle=False,
         num_workers=num_workers,
-        pin_memory=True,
+        pin_memory=use_pin_memory,
         persistent_workers=(num_workers > 0),
         collate_fn=collate_batch,
     )
@@ -188,6 +207,7 @@ def train() -> None:
         config=config,
         experiments_dir=EXPERIMENTS_DIR,
         prepare_batch_fn=make_prepare_batch(image_size),
+        prepare_logits_fn=prepare_segmentation_logits,
     )
 
 
