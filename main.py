@@ -1,4 +1,4 @@
-from src.segmentation.augmentations import get_train_transforms, get_val_transforms
+from src.augmentation.augmentations import get_train_transforms, get_val_transforms
 from src.dataset import PeopleClothingDataset
 from torch.utils.data import DataLoader
 import yaml
