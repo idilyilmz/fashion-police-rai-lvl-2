@@ -15,6 +15,7 @@ from torch.optim import Adam
 
 from config import load_config
 from model import get_model
+from evaluation.metrics import mean_iou
 
 
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -206,6 +207,7 @@ def run_epoch(
     loss_fn,
     scaler,
     image_size,
+    num_classes,
     optimizer=None,
 ):
 
@@ -220,6 +222,7 @@ def run_epoch(
     # Aggregate weighted-by-batch metrics for epoch-level averages.
     running_loss = 0.0
     running_acc = 0.0
+    running_miou = 0.0
     samples = 0
 
     for batch_idx, (images, masks) in enumerate(dataloader):
@@ -272,6 +275,10 @@ def run_epoch(
         acc = (preds == masks).float().mean().item()
 
         running_acc += acc * batch_size
+
+        miou, _ = mean_iou(preds, masks, num_classes)
+
+        running_miou += miou * batch_size
 
     return running_loss / samples, running_acc / samples
 
@@ -366,23 +373,25 @@ def train():
         epoch_start = time.time()
 
         # One training pass followed by one validation pass per epoch.
-        train_loss, train_acc = run_epoch(
+        train_loss, train_acc, train_miou = run_epoch(
             model,
             train_loader,
             device,
             loss_fn,
             scaler,
             image_size,
+            config["num_classes"],
             optimizer,
         )
 
-        val_loss, val_acc = run_epoch(
+        val_loss, val_acc, val_miou = run_epoch(
             model,
             val_loader,
             device,
             loss_fn,
             scaler,
             image_size,
+            config["num_classes"],
             None,
         )
 
