@@ -15,7 +15,7 @@ from gender_model.gradcam import GradCAM
 
 
 OUTPUT_DIR = Path("reports/heatmaps")
-TEST_IMAGE_PATH = Path("test_image.jpg")
+TEST_IMAGE_PATH = Path("test_image.jpeg")
 
 
 def get_transform():
