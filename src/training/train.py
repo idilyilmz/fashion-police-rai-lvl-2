@@ -94,6 +94,7 @@ def append_results_csv(results_csv_path: Path, metrics: dict) -> None:
         "image_size",
         "best_val_loss",
         "final_val_acc",
+        "final_val_miou",
         "total_training_time",
     ]
 
@@ -481,6 +482,7 @@ def train():
         "image_size": image_size,
         "best_val_loss": best_val_loss,
         "final_val_acc": final_val_acc,
+        "final_val_miou": val_miou,
         "total_training_time": total_time,
     }
 
