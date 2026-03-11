@@ -18,7 +18,7 @@ def pre_process(image_bytes, config):
    std = config["inference"]["normalize_std"]
 
    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-   original = image.copyt() # save before transforms
+   original = image.copy() # save before transforms
 
    transform = transforms.Compose([
     transforms.Resize(input_size),
