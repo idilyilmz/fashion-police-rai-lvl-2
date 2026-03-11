@@ -56,3 +56,22 @@ def overlay_mask(original_image, mask_image, alpha=0.5):
     original = original_image.convert("RGB")
     mask_resized = mask_image.resize(original.size, resample=Image.NEAREST)
     return Image.blend(original, mask_resized, alpha=alpha)
+
+# -- self-test --
+
+if __name__ == "__main__":
+    # create a fake mask with all 9 classes
+    fake_mask = np.zeros((256, 256), dtype=np.int8)
+    for i in range(9):
+        fake_mask[i*28:(i+1)*28, :] = i  # horizontal stripe per class
+
+    # test mask_to_image
+    mask_img = mask_to_image(fake_mask)
+    mask_img.save("test_mask.png")
+    print("mask_to_image: OK")
+
+    # test overlay_mask
+    fake_original = Image.fromarray(np.random.randint(0, 255, (512, 512, 3), dtype=np.uint8))
+    overlay = overlay_mask(fake_original, mask_img)
+    overlay.save("test_overlay.png")
+    print("overlay_mask: OK")
