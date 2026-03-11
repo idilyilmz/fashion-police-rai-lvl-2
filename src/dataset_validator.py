@@ -13,7 +13,7 @@ def check_dataset_exists(dataset_path):
     if not dataset_path.exists():
         raise FileNotFoundError(f"❌ Dataset directory not found: {dataset_path}")
 
-    print("✅ Dataset directory found")
+    print(" Dataset directory found")
 
 
 def check_class_folders(dataset_path, classes):
@@ -23,7 +23,7 @@ def check_class_folders(dataset_path, classes):
         if not class_path.exists():
             raise FileNotFoundError(f"❌ Class folder missing: {class_name}")
 
-        print(f"✅ Class folder found: {class_name}")
+        print(f" Class folder found: {class_name}")
 
 
 def check_images_exist(dataset_path, classes):
@@ -42,11 +42,11 @@ def check_images_exist(dataset_path, classes):
 
         if image_count < MIN_IMAGES_PER_CLASS:
             raise ValueError(
-                f"❌ Not enough images in '{class_name}'. "
+                f" Not enough images in '{class_name}'. "
                 f"Found: {image_count}, minimum required: {MIN_IMAGES_PER_CLASS}"
             )
 
-        print(f"✅ {image_count} images found in '{class_name}'")
+        print(f" {image_count} images found in '{class_name}'")
 
 
 def check_corrupt_images(dataset_path, classes):
@@ -65,14 +65,14 @@ def check_corrupt_images(dataset_path, classes):
             except Exception:
                 raise ValueError(f"❌ Corrupted image detected: {image_path}")
 
-        print(f"✅ No corrupted images found in '{class_name}'")
+        print(f" No corrupted images found in '{class_name}'")
 
 
 def validate_dataset(dataset_path, classes, check_corrupt=True):
 
     dataset_path = Path(dataset_path)
 
-    print("\n🔍 Dataset validation started...\n")
+    print("\n Dataset validation started...\n")
 
     check_dataset_exists(dataset_path)
     check_class_folders(dataset_path, classes)
@@ -80,7 +80,7 @@ def validate_dataset(dataset_path, classes, check_corrupt=True):
     if check_corrupt:
         check_corrupt_images(dataset_path, classes)
 
-    print("\n🎉 Dataset validation completed successfully.")
+    print("\n Dataset validation completed successfully.")
 
 
 if __name__ == "__main__":
