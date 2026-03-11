@@ -210,7 +210,7 @@ def train_loop(
     model = model.to(memory_format=torch.channels_last)
 
     optimizer = Adam(model.parameters(), lr=config["learning_rate"])
-    scaler = torch.cuda.amp.GradScaler(enabled=(device == "cuda"))
+    scaler = torch.amp.GradScaler(enabled=(device == "cuda"))
 
     image_size = config.get("image_size")
     batch_size = int(config.get("batch_size", 8))

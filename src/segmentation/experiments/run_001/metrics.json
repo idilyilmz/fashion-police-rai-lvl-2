@@ -1,0 +1,11 @@
+{
+  "run_id": "run_001",
+  "learning_rate": 0.0001,
+  "batch_size": 16,
+  "optimizer": "adam",
+  "epochs": 1,
+  "image_size": 256,
+  "best_val_loss": 0.8099642411867778,
+  "final_val_acc": 0.8736045328776042,
+  "total_training_time": 521.5517876148224
+}

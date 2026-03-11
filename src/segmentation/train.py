@@ -15,6 +15,7 @@ import faulthandler
 
 import torch
 from torch import nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from training.config import load_config
-from training.trainer import log, gpu_resize, train_loop
+from training.trainer import log, train_loop
 from segmentation.model import get_model
 from dataset import PeopleClothingDataset
 from dataset_splitter import find_png_dirs, generate_split, save_split_files
@@ -89,6 +90,37 @@ def collate_batch(batch):
     ])
 
     return images_tensor, masks_tensor
+
+
+def gpu_resize(
+    images: torch.Tensor,
+    masks: torch.Tensor,
+    image_size: int | None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Resize images and segmentation masks on-device if image_size is set."""
+
+    if image_size is None:
+        return images, masks
+
+    target_size = (int(image_size), int(image_size))
+
+    if images.shape[-2:] == target_size and masks.shape[-2:] == target_size:
+        return images, masks
+
+    images = F.interpolate(
+        images,
+        size=target_size,
+        mode="bilinear",
+        align_corners=False,
+    )
+
+    masks = F.interpolate(
+        masks.unsqueeze(1).float(),
+        size=target_size,
+        mode="nearest",
+    ).squeeze(1).long()
+
+    return images, masks
 
 
 def make_prepare_batch(image_size: int | None):
