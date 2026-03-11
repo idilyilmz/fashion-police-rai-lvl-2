@@ -36,6 +36,7 @@ faulthandler.enable()
 torch.backends.cudnn.benchmark = True
 
 EXPERIMENTS_DIR = CURRENT_DIR / "experiments"
+CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "segmentation"
 
 
 def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bool = False) -> None:
@@ -205,6 +206,7 @@ def train() -> None:
         val_loader=val_loader,
         loss_fn=loss_fn,
         config=config,
+        checkpoints_dir=CHECKPOINTS_DIR,
         experiments_dir=EXPERIMENTS_DIR,
         prepare_batch_fn=make_prepare_batch(image_size),
         prepare_logits_fn=prepare_segmentation_logits,

@@ -38,6 +38,7 @@ from dataset_splitter import save_split_files
 
 
 EXPERIMENTS_DIR = CURRENT_DIR / "experiments"
+CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "gender_model"
 
 # ImageNet statistics used because we start from a pretrained ResNet-50.
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -259,7 +260,7 @@ def train() -> None:
         loss_fn=loss_fn,
         config=config,
         experiments_dir=EXPERIMENTS_DIR,
-        checkpoints_dir=PROJECT_ROOT / "checkpoints" / "gender_model",
+        checkpoints_dir=CHECKPOINTS_DIR,
         prepare_batch_fn=None,
     )
 

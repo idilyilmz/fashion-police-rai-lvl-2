@@ -205,7 +205,7 @@ def train_loop(
     loss_fn: nn.Module,
     config: dict,
     experiments_dir: Path,
-    checkpoints_dir: Path = None,
+    checkpoints_dir: Path,
     prepare_batch_fn=None,
     prepare_logits_fn=None,
 ) -> tuple[str, Path, dict]:
@@ -246,7 +246,7 @@ def train_loop(
     num_classes = int(config["num_classes"]) if compute_miou else None
 
     # Use separate checkpoints_dir for best model if provided
-    best_model_dir = checkpoints_dir if checkpoints_dir is not None else experiments_dir
+    best_model_dir = checkpoints_dir
     best_model_dir.mkdir(parents=True, exist_ok=True)
     
     best_checkpoint_path = best_model_dir / "best_model.pth"
