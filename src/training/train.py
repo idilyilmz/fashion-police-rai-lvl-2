@@ -208,6 +208,7 @@ def run_epoch(
     scaler,
     image_size,
     num_classes,
+    compute_miou,  # NEW: flag to enable/disable mIoU computation
     optimizer=None,
 ):
 
@@ -222,7 +223,11 @@ def run_epoch(
     # Aggregate weighted-by-batch metrics for epoch-level averages.
     running_loss = 0.0
     running_acc = 0.0
-    running_miou = 0.0
+
+    # Only initialize mIoU accumulator if enabled
+    if compute_miou:
+        running_miou = 0.0
+
     samples = 0
 
     for batch_idx, (images, masks) in enumerate(dataloader):
@@ -276,11 +281,16 @@ def run_epoch(
 
         running_acc += acc * batch_size
 
-        miou, _ = mean_iou(preds, masks, num_classes)
+        # Optional mIoU calculation
+        if compute_miou:
+            miou, _ = mean_iou(preds, masks, num_classes)
+            running_miou += miou * batch_size
 
-        running_miou += miou * batch_size
-
-    return running_loss / samples, running_acc / samples
+    # Return metrics depending on configuration
+    if compute_miou:
+        return running_loss / samples, running_acc / samples, running_miou / samples
+    else:
+        return running_loss / samples, running_acc / samples, None
 
 
 def train():
@@ -289,6 +299,9 @@ def train():
 
     config_path = CURRENT_DIR / "params.yaml"
     config = load_config(config_path)
+
+    # NEW: optional mIoU calculation controlled via config
+    compute_miou = config.get("compute_miou", True)
 
     # Each call to train() gets a new run directory for traceable experiments.
     experiments_dir = PROJECT_ROOT / "experiments"
@@ -381,6 +394,7 @@ def train():
             scaler,
             image_size,
             config["num_classes"],
+            compute_miou,
             optimizer,
         )
 
@@ -392,16 +406,24 @@ def train():
             scaler,
             image_size,
             config["num_classes"],
+            compute_miou,
             None,
         )
 
         epoch_time = time.time() - epoch_start
         final_val_acc = val_acc
 
-        log(
-            f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} "
-            f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
-        )
+        # Logging adapts automatically depending on whether mIoU is enabled
+        if compute_miou:
+            log(
+                f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} train_miou={train_miou:.4f} "
+                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f} val_miou={val_miou:.4f}"
+            )
+        else:
+            log(
+                f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} "
+                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
+            )
 
         log(f"Epoch time: {epoch_time:.2f}s")
 
