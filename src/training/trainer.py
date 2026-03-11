@@ -205,6 +205,7 @@ def train_loop(
     loss_fn: nn.Module,
     config: dict,
     experiments_dir: Path,
+    checkpoints_dir: Path = None,
     prepare_batch_fn=None,
     prepare_logits_fn=None,
 ) -> tuple[str, Path, dict]:
@@ -213,6 +214,9 @@ def train_loop(
 
     experiments_dir  controls where run_001/, run_002/, ... are saved.
                      Pass a model-specific path so each model keeps its own runs.
+
+    checkpoints_dir  (optional) if provided, best_model.pth is saved here instead of experiments_dir.
+                     If None, best model is saved in experiments_dir.
 
     prepare_batch_fn and prepare_logits_fn see run_epoch docstring.
 
@@ -241,7 +245,11 @@ def train_loop(
     compute_miou = bool(config.get("compute_miou", False))
     num_classes = int(config["num_classes"]) if compute_miou else None
 
-    best_checkpoint_path = run_dir / "best_model.pth"
+    # Use separate checkpoints_dir for best model if provided
+    best_model_dir = checkpoints_dir if checkpoints_dir is not None else experiments_dir
+    best_model_dir.mkdir(parents=True, exist_ok=True)
+    
+    best_checkpoint_path = best_model_dir / "best_model.pth"
     last_checkpoint_path = run_dir / "last_model.pth"
 
     best_val_loss = float("inf")

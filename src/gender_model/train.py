@@ -259,6 +259,7 @@ def train() -> None:
         loss_fn=loss_fn,
         config=config,
         experiments_dir=EXPERIMENTS_DIR,
+        checkpoints_dir=PROJECT_ROOT / "checkpoints" / "gender_model",
         prepare_batch_fn=None,
     )
 
