@@ -20,12 +20,9 @@ from gender_model.gradcam import GradCAM
 from gender_model.model import get_model
 
 
-EXPERIMENTS_DIR = CURRENT_DIR / "experiments"
+CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "gender_model"
 LEGACY_MODEL_PATH = PROJECT_ROOT / "models" / "gender_model.pth"
-TEST_IMAGE_DIR_CANDIDATES = [
-    PROJECT_ROOT / "test_images",
-    PROJECT_ROOT / "face_blur_test_images",
-]
+TEST_IMAGE_DIR = PROJECT_ROOT / "test_images"
 OUTPUT_DIR = PROJECT_ROOT / "reports" / "heatmaps"
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
@@ -40,7 +37,7 @@ def get_device() -> torch.device:
 
 def find_checkpoint_path() -> Path:
     run_dirs = sorted(
-        [path for path in EXPERIMENTS_DIR.glob("run_*") if path.is_dir()],
+        [path for path in CHECKPOINTS_DIR.glob("run_*") if path.is_dir()],
         key=lambda path: path.name,
         reverse=True,
     )
@@ -162,11 +159,10 @@ def generate_heatmap_for_image(model, gradcam, image_path, device, image_size: i
 
 
 def get_test_images():
-    images_dir = next((path for path in TEST_IMAGE_DIR_CANDIDATES if path.exists()), None)
+    images_dir = TEST_IMAGE_DIR if TEST_IMAGE_DIR.exists() else None
 
     if images_dir is None:
-        searched = ", ".join(str(path) for path in TEST_IMAGE_DIR_CANDIDATES)
-        raise FileNotFoundError(f"No input image directory found. Checked: {searched}")
+        raise FileNotFoundError(f"No input image directory found. {TEST_IMAGE_DIR}")
 
     image_paths = [
         path for path in images_dir.iterdir()
