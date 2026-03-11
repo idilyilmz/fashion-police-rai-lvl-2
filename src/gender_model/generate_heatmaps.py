@@ -7,6 +7,7 @@ import torch
 import numpy as np
 from PIL import Image
 import torchvision.transforms.v2 as T
+import torchvision.models as models
 
 CURRENT_DIR = Path(__file__).resolve().parent
 SRC_DIR = CURRENT_DIR.parent
@@ -21,7 +22,6 @@ from gender_model.model import get_model
 
 
 CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "gender_model"
-LEGACY_MODEL_PATH = PROJECT_ROOT / "models" / "gender_model.pth"
 TEST_IMAGE_DIR = PROJECT_ROOT / "test_images"
 OUTPUT_DIR = PROJECT_ROOT / "reports" / "heatmaps"
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
@@ -36,6 +36,10 @@ def get_device() -> torch.device:
 
 
 def find_checkpoint_path() -> Path:
+    direct_best_checkpoint = CHECKPOINTS_DIR / "best_model.pth"
+    if direct_best_checkpoint.exists():
+        return direct_best_checkpoint
+
     run_dirs = sorted(
         [path for path in CHECKPOINTS_DIR.glob("run_*") if path.is_dir()],
         key=lambda path: path.name,
@@ -51,44 +55,63 @@ def find_checkpoint_path() -> Path:
         if last_checkpoint.exists():
             return last_checkpoint
 
-    if LEGACY_MODEL_PATH.exists():
-        return LEGACY_MODEL_PATH
-
     raise FileNotFoundError(
-        "No trained gender-model checkpoint found. Run src/gender_model/train.py first."
+        "No trained gender-model checkpoint found. Expected checkpoints/gender_model/best_model.pth "
+        "or a legacy run_* checkpoint. Run src/gender_model/train.py first."
     )
+
+
+def build_model_from_state_dict(state_dict: dict[str, torch.Tensor]) -> torch.nn.Module:
+    """Infer a compatible ResNet backbone from checkpoint tensor shapes."""
+    fc_weight = state_dict.get("fc.weight")
+    if fc_weight is None or fc_weight.ndim != 2:
+        raise RuntimeError("Checkpoint is missing a valid fc.weight tensor.")
+
+    num_classes = int(fc_weight.shape[0])
+    in_features = int(fc_weight.shape[1])
+
+    if in_features == 512:
+        model = models.resnet18(weights=None)
+    elif in_features == 2048:
+        model = models.resnet50(weights=None)
+    else:
+        raise RuntimeError(
+            f"Unsupported checkpoint head size ({in_features}). Expected 512 or 2048."
+        )
+
+    model.fc = torch.nn.Linear(model.fc.in_features, num_classes)
+    return model
 
 
 def load_trained_model(device: torch.device) -> tuple[torch.nn.Module, int]:
     checkpoint_path = find_checkpoint_path()
     checkpoint = torch.load(checkpoint_path, map_location=device)
 
+    config_path = CURRENT_DIR / "params.yaml"
+    config = load_config(config_path)
+    num_classes = int(config.get("num_classes", len(CLASS_NAMES)))
+    image_size = int(config.get("image_size", 224))
+    model = get_model(num_classes)
+
     if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
-        config = checkpoint.get("config", {})
-        num_classes = int(config.get("num_classes", len(CLASS_NAMES)))
-        model = get_model(num_classes)
+        ckpt_config = checkpoint.get("config", {})
+        ckpt_num_classes = int(ckpt_config.get("num_classes", num_classes))
+        if ckpt_num_classes != num_classes:
+            model = get_model(ckpt_num_classes)
+        image_size = int(ckpt_config.get("image_size", image_size))
+        state_dict = checkpoint["model_state_dict"]
         try:
-            model.load_state_dict(checkpoint["model_state_dict"])
-        except RuntimeError as error:
-            raise RuntimeError(
-                f"Checkpoint at {checkpoint_path} is not compatible with the current gender model. "
-                "Re-run src/gender_model/train.py to generate a fresh checkpoint."
-            ) from error
-        image_size = int(config.get("image_size", 224))
+            model.load_state_dict(state_dict)
+        except RuntimeError:
+            model = build_model_from_state_dict(state_dict)
+            model.load_state_dict(state_dict)
     else:
-        # Legacy compatibility for plain state_dict exports.
-        model = get_model(len(CLASS_NAMES))
+        # Backward compatibility for raw state_dict checkpoints.
         try:
             model.load_state_dict(checkpoint)
-        except RuntimeError as error:
-            raise RuntimeError(
-                f"Legacy model file at {checkpoint_path} is not compatible with the current refactored "
-                "gender model. Run src/gender_model/train.py and use the generated run checkpoint instead."
-            ) from error
-
-        config_path = CURRENT_DIR / "params.yaml"
-        config = load_config(config_path)
-        image_size = int(config.get("image_size", 224))
+        except RuntimeError:
+            model = build_model_from_state_dict(checkpoint)
+            model.load_state_dict(checkpoint)
 
     model.to(device)
     model.eval()
@@ -177,7 +200,7 @@ def get_test_images():
     return sorted(image_paths)
 
 
-def main():
+def generate_heatmaps():
     device = get_device()
     model, image_size = load_trained_model(device=device)
 
@@ -227,4 +250,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    generate_heatmaps()
