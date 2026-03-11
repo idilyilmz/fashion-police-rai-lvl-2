@@ -1,9 +1,10 @@
+from pathlib import Path
 import matplotlib.pyplot as plt
 
 from dataset import NEW_CLASSES
 
 
-def plot_pixel_distribution(pixel_counter, title="Pixel distribution", save_path=None):
+def plot_pixel_distribution(pixel_counter, title="Pixel distribution", filename="pixel_distribution.png"):
 
     classes = []
     values = []
@@ -32,7 +33,13 @@ def plot_pixel_distribution(pixel_counter, title="Pixel distribution", save_path
 
     plt.tight_layout()
 
-    if save_path:
-        plt.savefig(save_path)
+    images_dir = Path("docs/images")
+    images_dir.mkdir(parents=True, exist_ok=True)
 
-    plt.show()
+    save_path = images_dir / filename
+
+    plt.savefig(save_path)
+
+    print(f"Plot saved to: {save_path}")
+
+    plt.close()
