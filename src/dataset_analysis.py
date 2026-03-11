@@ -6,32 +6,7 @@ ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png"]
 
 
 def analyze_class_distribution(dataset_path, save_path=None, show_plot=True):
-    """
-    Analyze the class distribution of a dataset.
 
-    Expected dataset structure:
-
-    dataset/
-        class_1/
-        class_2/
-        class_3/
-
-    Parameters
-    ----------
-    dataset_path : str
-        Path to the dataset folder.
-
-    save_path : str, optional
-        If provided, the plot will be saved to this location.
-
-    show_plot : bool
-        If True, display the plot.
-
-    Returns
-    -------
-    dict
-        Dictionary containing class counts.
-    """
 
     dataset_path = Path(dataset_path)
 
