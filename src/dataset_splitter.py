@@ -9,11 +9,12 @@ import numpy as np
 from PIL import Image
 
 from dataset import remap_mask, NEW_CLASSES
+from pix_plot_segmentation import plot_pixel_distribution
 
 def find_png_dirs(raw_root: Path) -> tuple[Path, Path]:
 
-    images_dir = raw_root / "png_images" / "IMAGES"
-    masks_dir = raw_root / "png_masks" / "MASKS"
+    images_dir = raw_root / "png_images/IMAGES"
+    masks_dir = raw_root / "png_masks/MASKS"
 
     if not images_dir.exists():
         raise FileNotFoundError(f"Images dir not found: {images_dir}")
@@ -180,6 +181,24 @@ def main() -> None:
     print_pixel_distribution(train_pixels, "Train")
     print_pixel_distribution(val_pixels, "Validation")
     print_pixel_distribution(test_pixels, "Test")
+
+    plot_pixel_distribution(
+    train_pixels,
+    "Train Pixel Distribution",
+    "train_pixel_distribution.png"
+    )
+
+    plot_pixel_distribution(
+        val_pixels,
+        "Validation Pixel Distribution",
+        "val_pixel_distribution.png"
+    )
+
+    plot_pixel_distribution(
+        test_pixels,
+        "Test Pixel Distribution",
+        "test_pixel_distribution.png"
+    )
 
 
 if __name__ == "__main__":

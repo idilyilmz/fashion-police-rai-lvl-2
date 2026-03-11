@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import sys
 
 # Add the src folder to the Python path
@@ -18,7 +19,7 @@ def train_model():
     - y_pred: the predicted labels
     """
 
-    print("\nTraining started...\n")
+    print("\n Training started...\n")
 
     # Example labels for testing the metrics pipeline
     y_true = [0, 1, 0, 1, 1, 0]
