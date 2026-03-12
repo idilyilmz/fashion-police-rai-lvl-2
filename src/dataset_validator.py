@@ -68,7 +68,7 @@ def check_corrupt_images(dataset_path, classes):
         print(f" No corrupted images found in '{class_name}'")
 
 
-def validate_dataset(dataset_path, classes):
+def validate_dataset(dataset_path, classes, check_corrupt=True):
 
     dataset_path = Path(dataset_path)
 
@@ -77,7 +77,8 @@ def validate_dataset(dataset_path, classes):
     check_dataset_exists(dataset_path)
     check_class_folders(dataset_path, classes)
     check_images_exist(dataset_path, classes)
-    check_corrupt_images(dataset_path, classes)
+    if check_corrupt:
+        check_corrupt_images(dataset_path, classes)
 
     print("\n Dataset validation completed successfully.")
 
@@ -85,5 +86,6 @@ def validate_dataset(dataset_path, classes):
 if __name__ == "__main__":
     validate_dataset(
         dataset_path="data/gender_dataset",
-        classes=["male", "female"]
+        classes=["male", "female"],
+        check_corrupt=True
     )

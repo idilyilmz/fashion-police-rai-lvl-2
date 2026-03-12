@@ -13,15 +13,25 @@ from pix_plot_segmentation import plot_pixel_distribution
 
 def find_png_dirs(raw_root: Path) -> tuple[Path, Path]:
 
-    images_dir = raw_root / "png_images/IMAGES"
-    masks_dir = raw_root / "png_masks/MASKS"
+    # Support both layouts:
+    #  - raw_root/png_images/*.png
+    #  - raw_root/png_images/IMAGES/*.png
+    image_candidates = [
+        raw_root / "png_images" / "IMAGES",
+        raw_root / "png_images",
+    ]
+    mask_candidates = [
+        raw_root / "png_masks" / "MASKS",
+        raw_root / "png_masks",
+    ]
+    
+    images_dir = next((p for p in image_candidates if p.exists()), None)
+    masks_dir = next((p for p in mask_candidates if p.exists()), None)
 
-    if not images_dir.exists():
-        raise FileNotFoundError(f"Images dir not found: {images_dir}")
-    if not masks_dir.exists():
-        raise FileNotFoundError(f"Masks dir not found: {masks_dir}")
-
-    return images_dir, masks_dir
+    if images_dir is None:
+        raise FileNotFoundError(f"Images dir not found under: {raw_root / 'png_images'}")
+    if masks_dir is None:
+        raise FileNotFoundError(f"Masks dir not found under: {raw_root / 'png_masks'}")
 
 def generate_split(
     image_files: List[Path],
