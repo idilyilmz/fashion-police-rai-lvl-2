@@ -1,7 +1,16 @@
+import yaml
+import uvicorn
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from src.segmentation.predictor import load_model
+from api.predict import router
+
 from src.augmentation.augmentations import get_train_transforms, get_val_transforms
 from src.dataset import PeopleClothingDataset
 from torch.utils.data import DataLoader
-import yaml
+
+app = FastAPI()
 
 def main():
     # load config
@@ -28,5 +37,16 @@ def main():
     print(f"Train size: {len(train_dataset)}")
     print(f"Val size: {len(val_dataset)}")
 
+@app.on_event("startup")
+def startup():
+    """Load model once when the server starts."""
+    with open("src/segmentation/inference_config.yaml") as f:
+        config = yaml.safe_load(f)
+    load_model(config)
+
+app.include_router(router)
+
+app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+
 if __name__ == "__main__":
-    main()
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
