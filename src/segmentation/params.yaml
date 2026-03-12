@@ -5,6 +5,8 @@ epochs: 15
 optimizer: adam
 image_size: 128
 num_classes: 9
+dataset_root: dataset/segmentation
+compute_miou: false
 
 # example params for 5060 TI 16gb vram
 # use smaller batch size, smaller image size and less workers if less GPU memory
@@ -15,3 +17,4 @@ num_classes: 9
 # optimizer: adam
 # image_size: 512
 # num_classes: 9
+# compute_miou: false

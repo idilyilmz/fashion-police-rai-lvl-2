@@ -13,7 +13,7 @@
 
 # dataset
 /dataset
-/experiments
+**/experiments
 
 
 data/
