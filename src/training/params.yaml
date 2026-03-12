@@ -1,9 +1,9 @@
 learning_rate: 0.0001
-batch_size: 16
-num_workers: 4
-epochs: 1
+batch_size: 2
+num_workers: 0
+epochs: 15
 optimizer: adam
-image_size: 256
+image_size: 128
 num_classes: 9
 
 # example params for 5060 TI 16gb vram
