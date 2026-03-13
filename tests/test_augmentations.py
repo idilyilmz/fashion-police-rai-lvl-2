@@ -1,11 +1,11 @@
 import yaml
 import matplotlib.pyplot as plt
 import numpy as np
-from src.segmentation.augmentations import get_train_transforms
+from src.augmentation.augmentations import get_train_transforms
 
 def test_augmentations():
     # Load config
-    with open("config.yaml", "r") as f:
+    with open("src/augmentation/config.yaml", "r") as f:
         config = yaml.safe_load(f)
 
     # generate a dummy image and mask
