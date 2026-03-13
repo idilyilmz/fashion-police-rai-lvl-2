@@ -4,7 +4,7 @@ import numpy as np
 
 from PIL import Image
 from torchvision import transforms
-from src.training.model import get_model
+from src.segmentation.model import get_model
 
 # load model at startup
 _model = None
@@ -41,12 +41,15 @@ def load_model(config):
    num_classes = config["model"]["num_classes"] # from config
 
    _device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
    _model = get_model(num_classes=num_classes)
 
    ck = torch.load(checkpoint_path, map_location=_device)
-   _model.load_state_dict(ck["model_state_dict"])
-   
+   state_dict = ck["model_state_dict"] # checkpoint should have "model_state_dict" key with weights
+
+   # checkpoint was saved without _model. prefix, add it back
+   fixed = { "_model." + k: v for k, v in state_dict.items()}
+   _model.load_state_dict(fixed)
+
    _model.to(_device)
    _model.eval() # set to eval mode
    
@@ -63,7 +66,7 @@ def predict(tensor):
    raise RuntimeError("Model not loaded. Call load_model(config) first.")
 
   with torch.no_grad():
-   output = _model(tensor)["out"] # shape [1, num_classes, H, W]
+   output = _model(tensor) # shape [1, num_classes, H, W]
 
   mask = output.argmax(dim=1).squeeze(0)
   
