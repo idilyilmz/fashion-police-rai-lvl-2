@@ -10,9 +10,20 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from src.segmentation.predictor import pre_process, load_model, predict
 
+import src.segmentation.predictor as predictor_module
+
+@pytest.fixture(autouse=True)
+def reset_model():
+    """Reset singleton between tests to avoid state bleeding."""
+    predictor_module._model = None
+    predictor_module._device = None
+    yield
+    predictor_module._model = None
+    predictor_module._device = None
+
 CONFIG = {
     "inference": { 
-        "checkpoint": "checkpoints/best_model.pth",
+        "checkpoint": "checkpoints/segmentation/best_model.pth",
         "input_size": [512, 512],
         "normalize_mean": [0.485, 0.456, 0.406],
         "normalize_std":  [0.229, 0.224, 0.225],
