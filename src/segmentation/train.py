@@ -12,6 +12,7 @@ Everything else (run directories, checkpointing, metrics) is in trainer.py.
 from pathlib import Path
 import sys
 import faulthandler
+import yaml
 
 import torch
 from torch import nn
@@ -30,7 +31,7 @@ from training.trainer import log, train_loop
 from segmentation.model import get_model
 from dataset import PeopleClothingDataset
 from dataset_splitter import find_png_dirs, generate_split, save_split_files
-
+from augmentation.augmentations import get_train_transforms, get_val_transforms
 
 faulthandler.enable()
 torch.backends.cudnn.benchmark = True
@@ -75,23 +76,30 @@ def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bo
     save_split_files(dataset_root, train_files, val_files, test_files)
     log("Dataset splits generated")
 
-
 def collate_batch(batch):
-    """Convert numpy dataset samples into batched torch tensors."""
+    """Convert dataset samples into batched torch tensors.
+    Handles both numpy arrays (no transform) and tensors (with augmentations).
+    """
     images, masks = zip(*batch)
 
-    images_tensor = torch.stack([
-        torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
-        for img in images
-    ])
+    # handle both numpy arrays and tensors
+    if isinstance(images[0], torch.Tensor):
+        images_tensor = torch.stack(list(images)).float()
+    else:
+        images_tensor = torch.stack([
+            torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
+            for img in images
+        ])
 
-    masks_tensor = torch.stack([
-        torch.from_numpy(mask).long()
-        for mask in masks
-    ])
+    if isinstance(masks[0], torch.Tensor):
+        masks_tensor = torch.stack(list(masks)).long()
+    else:
+        masks_tensor = torch.stack([
+            torch.from_numpy(mask).long()
+            for mask in masks
+        ])
 
     return images_tensor, masks_tensor
-
 
 def gpu_resize(
     images: torch.Tensor,
@@ -158,8 +166,15 @@ def train() -> None:
 
     log("Starting segmentation training")
 
+    # Load config
     config_path = CURRENT_DIR / "params.yaml"
     config = load_config(config_path)
+
+    # load augmentation config
+    aug_config_path = SRC_DIR / "augmentation" / "config.yaml"
+
+    with open(aug_config_path, "r") as f:
+        aug_config = yaml.safe_load(f) # Load augmentation config from YAML file
 
     dataset_root = Path(config.get("dataset_root", "dataset/segmentation"))
     batch_size   = int(config.get("batch_size", 8))
@@ -168,8 +183,17 @@ def train() -> None:
 
     ensure_splits_exist(dataset_root)
 
-    train_dataset = PeopleClothingDataset(dataset_root, split="train")
-    val_dataset   = PeopleClothingDataset(dataset_root, split="val")
+    train_dataset = PeopleClothingDataset(
+        dataset_root, 
+        split="train",
+        transform=get_train_transforms(aug_config)
+    )
+
+    val_dataset = PeopleClothingDataset(
+        dataset_root, 
+        split="val",
+        transform=get_val_transforms()
+    )
 
     log(f"Train samples: {len(train_dataset)}")
     log(f"Val samples:   {len(val_dataset)}")

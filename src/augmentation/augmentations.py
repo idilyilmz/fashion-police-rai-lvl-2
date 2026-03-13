@@ -6,9 +6,13 @@ def get_train_transforms(config):
     """Build augmentation pipeline from config."""
     transforms = []
 
-    # If augmentation is disabled, just convert to tensor
+    # Always resize first to ensure consistent dimensions
+    size = config["augmentation"].get("image_size", 512)
+    transforms.append(albumentations.Resize(height=size, width=size))
+
     if not config["augmentation"]["enabled"]:
-        return albumentations.Compose([ToTensorV2()])
+        return albumentations.Compose([albumentations.Resize(height=size, width=size), ToTensorV2()])
+    
     # Add augmentations based on config settings
     if config["augmentation"]["horizontal_flip"]:
         transforms.append(albumentations.HorizontalFlip(p=0.5))
