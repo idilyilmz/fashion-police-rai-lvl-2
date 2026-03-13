@@ -3,29 +3,26 @@ import torchvision.transforms as T
 import torchvision.transforms.functional as TF
 
 from PIL import Image
-from src.training.model import get_model
+from src.segmentation.model import get_model
 
-# load model
-model = get_model(num_classes=2)
-model.load_state_dict(torch.load("best_model.pth", map_location=torch.device('cpu')))
-model.eval()
+def test_model_loads_and_predicts():
+    """
+    Verify that the segmentation model loads correctly from checkpoint
+    and produces output of the expected shape for a dummy input.
+    """ 
+    model = get_model(num_classes=9)
+    ck = torch.load(
+        "checkpoints/segmentation/best_model.pth",
+        map_location=torch.device("cpu")
+    )
+    state_dict = {"_model." + k: v for k, v in ck["model_state_dict"].items()}
+    model.load_state_dict(state_dict)
+    model.eval()
 
-image = Image.open("augmentation_check.png").convert("RGB") # load a test image
+    # dummy input
+    tensor = torch.randn(1, 3, 256, 256)
 
-# normalize output
-transform = T.Compose([T.Resize((224, 224)),T.ToTensor(), T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])])
+    with torch.no_grad():
+        output = model(tensor)
 
-tensor = transform(image).unsqueeze(0)
-
-# run inference
-with torch.no_grad():
-    output = model(tensor)
-
-# visualize output
-mask = torch.argmax(output.squeeze(0), dim=0)
-mask_image = TF.to_pil_image(mask.byte())
-mask_image.save("predicted_mask.png")
-mask_image.show()
-print("Predicted mask saved as predicted_mask.png")
-
-print("Output shape:", output.shape)
+    assert output.shape == (1, 9, 256, 256), f"Unexpected output shape: {output.shape}"
