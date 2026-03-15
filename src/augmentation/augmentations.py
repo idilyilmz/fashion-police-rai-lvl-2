@@ -1,6 +1,14 @@
 import albumentations
 from albumentations.pytorch import ToTensorV2
 
+
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
+
+
+def _normalize():
+    return albumentations.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD)
+
 # Augmentation pipeline for training and validation datasets during segmentation model training
 def get_train_transforms(config):
     """Build augmentation pipeline from config."""
@@ -11,7 +19,11 @@ def get_train_transforms(config):
     transforms.append(albumentations.Resize(height=size, width=size))
 
     if not config["augmentation"]["enabled"]:
-        return albumentations.Compose([albumentations.Resize(height=size, width=size), ToTensorV2()])
+        return albumentations.Compose([
+            albumentations.Resize(height=size, width=size),
+            _normalize(),
+            ToTensorV2(),
+        ])
     
     # Add augmentations based on config settings
     if config["augmentation"]["horizontal_flip"]:
@@ -46,10 +58,11 @@ def get_train_transforms(config):
             )
         )
 
+    transforms.append(_normalize())
     transforms.append(ToTensorV2())
 
     return albumentations.Compose(transforms)
 
 def get_val_transforms():
     """No augmentation for validation, just convert to tensor."""
-    return albumentations.Compose([ToTensorV2()])
+    return albumentations.Compose([_normalize(), ToTensorV2()])
