@@ -13,6 +13,7 @@ from pathlib import Path
 import sys
 import faulthandler
 import yaml
+import numpy as np
 
 import torch
 from torch import nn
@@ -30,7 +31,7 @@ from training.config import load_config
 from training.trainer import log, train_loop
 from segmentation.model import get_model
 from dataset import PeopleClothingDataset
-from dataset_splitter import find_png_dirs, generate_split, save_split_files
+from dataset_splitter import compute_pixel_distribution_9_classes, find_png_dirs, generate_split, save_split_files
 from augmentation.augmentations import get_train_transforms, get_val_transforms
 
 faulthandler.enable()
@@ -65,6 +66,7 @@ def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bo
             f"Image/mask mismatch: {len(image_files)} images vs {len(mask_files)} masks"
         )
 
+    # Generate new splits and save to disk
     train_files, val_files, test_files = generate_split(
         image_files=image_files,
         seed=seed,
@@ -143,6 +145,34 @@ def make_prepare_batch(image_size: int | None):
         return images, masks
 
     return prepare_batch
+
+
+def build_class_weights(dataset_root: Path, num_classes: int) -> torch.Tensor:
+    """Compute median-frequency class weights from the training split."""
+
+    _, masks_dir = find_png_dirs(dataset_root)
+    train_split = (dataset_root / "splits" / "train.txt").read_text().splitlines()
+    pixel_counter = compute_pixel_distribution_9_classes(masks_dir, train_split)
+
+    pixel_counts = np.array(
+        [pixel_counter.get(class_idx, 0) for class_idx in range(num_classes)],
+        dtype=np.float32,
+    )
+
+    if pixel_counts.sum() <= 0:
+        raise RuntimeError("Unable to compute class weights from an empty training split")
+
+    class_frequencies = pixel_counts / pixel_counts.sum()
+    nonzero_mask = class_frequencies > 0
+
+    if not np.any(nonzero_mask):
+        raise RuntimeError("Unable to compute class weights because all class frequencies are zero")
+
+    median_frequency = float(np.median(class_frequencies[nonzero_mask]))
+    class_weights = np.ones(num_classes, dtype=np.float32)
+    class_weights[nonzero_mask] = median_frequency / class_frequencies[nonzero_mask]
+
+    return torch.tensor(class_weights, dtype=torch.float32)
 
 
 def prepare_segmentation_logits(logits, targets: torch.Tensor) -> torch.Tensor:
@@ -224,6 +254,13 @@ def train() -> None:
 
     loss_fn = nn.CrossEntropyLoss()
 
+    # Optionally compute class weights to address class imbalance in the training data
+    if bool(config.get("use_class_weights", False)):
+        class_weights = build_class_weights(dataset_root, int(config["num_classes"]))
+        loss_fn = nn.CrossEntropyLoss(weight=class_weights)
+        log(f"Using class weights: {[round(float(weight), 4) for weight in class_weights]}")
+
+    # Start the training loop (defined in src/training/trainer.py, shared across tasks)
     train_loop(
         model=model,
         train_loader=train_loader,
