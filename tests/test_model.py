@@ -4,6 +4,7 @@ import torchvision.transforms.functional as TF
 
 from PIL import Image
 from src.segmentation.model import get_model
+from src.segmentation.predictor import _load_checkpoint_state
 
 def test_model_loads_and_predicts():
     """
@@ -15,8 +16,7 @@ def test_model_loads_and_predicts():
         "checkpoints/segmentation/best_model.pth",
         map_location=torch.device("cpu")
     )
-    state_dict = {"_model." + k: v for k, v in ck["model_state_dict"].items()}
-    model.load_state_dict(state_dict)
+    _load_checkpoint_state(model, ck["model_state_dict"]) # Load the model weights using the same logic as in predictor.py
     model.eval()
 
     # dummy input

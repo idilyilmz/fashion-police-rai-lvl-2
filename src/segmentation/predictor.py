@@ -10,6 +10,25 @@ from src.segmentation.model import get_model
 _model = None
 _device = None
 
+
+def _load_checkpoint_state(model, state_dict):
+   """Load checkpoints saved either with or without the wrapper prefix."""
+
+   candidates = [
+      state_dict,
+      {"_model." + key: value for key, value in state_dict.items()},
+      {key.removeprefix("_model."): value for key, value in state_dict.items()},
+   ]
+
+   for candidate in candidates:
+      try:
+         model.load_state_dict(candidate)
+         return
+      except RuntimeError:
+         continue
+
+   model.load_state_dict(state_dict)
+
 def pre_process(image_bytes, config):
    """Opens image from bytes, resizes, normalizes, returns tensor."""
 
@@ -45,10 +64,7 @@ def load_model(config):
 
    ck = torch.load(checkpoint_path, map_location=_device)
    state_dict = ck["model_state_dict"] # checkpoint should have "model_state_dict" key with weights
-
-   # checkpoint was saved without _model. prefix, add it back
-   fixed = { "_model." + k: v for k, v in state_dict.items()}
-   _model.load_state_dict(fixed)
+   _load_checkpoint_state(_model, state_dict)
 
    _model.to(_device)
    _model.eval() # set to eval mode

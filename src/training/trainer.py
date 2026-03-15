@@ -236,6 +236,7 @@ def train_loop(
 
     model = model.to(device)
     model = model.to(memory_format=torch.channels_last)
+    loss_fn = loss_fn.to(device) # Move loss function to device for potential class weights
 
     optimizer = Adam(model.parameters(), lr=config["learning_rate"])
     scaler = torch.amp.GradScaler(enabled=(device == "cuda"))
