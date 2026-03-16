@@ -12,6 +12,7 @@ Then it calls train_loop() and everything else is handled here.
 """
 
 from pathlib import Path
+from datetime import datetime
 import time
 import csv
 import json
@@ -250,8 +251,13 @@ def train_loop(
     best_model_dir = checkpoints_dir
     best_model_dir.mkdir(parents=True, exist_ok=True)
     
-    best_checkpoint_path = best_model_dir / "best_model.pth"
-    last_checkpoint_path = run_dir / "last_model.pth"
+    run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    best_checkpoint_path = best_model_dir / f"best_model_{run_timestamp}.pth"
+    last_checkpoint_path = run_dir / f"last_model_{run_timestamp}.pth"
+
+    # Keep legacy filenames so existing inference configs remain valid.
+    legacy_best_checkpoint_path = best_model_dir / "best_model.pth"
+    legacy_last_checkpoint_path = run_dir / "last_model.pth"
 
     best_val_loss = float("inf")
     final_val_acc = 0.0
@@ -298,40 +304,37 @@ def train_loop(
 
         if val_loss < best_val_loss:
             best_val_loss = val_loss
-            torch.save(
-                {
-                    "epoch": epoch + 1,
-                    "model_state_dict": model.state_dict(),
-                    "optimizer_state_dict": optimizer.state_dict(),
-                    "config": config,
-                    "val_loss": val_loss,
-                },
-                best_checkpoint_path,
-            )
-            log("Saved new best model checkpoint")
+            best_checkpoint_payload = {
+                "epoch": epoch + 1,
+                "model_state_dict": model.state_dict(),
+                "optimizer_state_dict": optimizer.state_dict(),
+                "config": config,
+                "val_loss": val_loss,
+            }
+            torch.save(best_checkpoint_payload, best_checkpoint_path)
+            torch.save(best_checkpoint_payload, legacy_best_checkpoint_path)
+            log(f"Saved new best model checkpoint: {best_checkpoint_path.name}")
 
-    torch.save(
-        {
+    last_checkpoint_payload = {
+        "epoch": config["epochs"],
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),
+        "config": config,
+    }
+    torch.save(last_checkpoint_payload, last_checkpoint_path)
+    torch.save(last_checkpoint_payload, legacy_last_checkpoint_path)
+
+    # Safety fallback: ensure best model checkpoints always exist.
+    if not best_checkpoint_path.exists():
+        fallback_payload = {
             "epoch": config["epochs"],
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "config": config,
-        },
-        last_checkpoint_path,
-    )
-
-    # Safety fallback: ensure best_model.pth always exists.
-    if not best_checkpoint_path.exists():
-        torch.save(
-            {
-                "epoch": config["epochs"],
-                "model_state_dict": model.state_dict(),
-                "optimizer_state_dict": optimizer.state_dict(),
-                "config": config,
-                "val_loss": best_val_loss,
-            },
-            best_checkpoint_path,
-        )
+            "val_loss": best_val_loss,
+        }
+        torch.save(fallback_payload, best_checkpoint_path)
+        torch.save(fallback_payload, legacy_best_checkpoint_path)
 
     total_time = time.time() - training_start
 
