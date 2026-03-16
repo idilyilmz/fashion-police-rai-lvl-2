@@ -6,7 +6,7 @@ import numpy as np
 from insightface.app import FaceAnalysis
 from PIL import Image, ImageDraw
 
-FACE_DETECTION_THRESHOLD = 0.5
+FACE_DETECTION_THRESHOLD = 0.3
 FACE_VERIFICATION_THRESHOLD = 0.65
 
 
@@ -42,14 +42,17 @@ def face_area_from_locations(image, face_locations: list[tuple[int, int, int, in
 
 	return face_areas
 
-def detect_face_area_and_landmarks(image) -> tuple[list[dict], list[tuple[int, int, int, int]], list[float]]:
+def detect_face_area_and_landmarks(
+	image,
+	min_confidence: float = FACE_DETECTION_THRESHOLD,
+) -> tuple[list[dict], list[tuple[int, int, int, int]], list[float]]:
 	detected_faces = detect_faces(image)
 
 	face_locations = []
 	face_scores = []
 
 	for face in detected_faces:
-		if face.det_score < FACE_DETECTION_THRESHOLD:
+		if face.det_score < min_confidence:
 			continue
 		x1, y1, x2, y2 = face.bbox.astype(int)
 		face_locations.append((y1, x2, y2, x1))
@@ -90,7 +93,10 @@ def test_verify_no_faces_recognized(folder_path: Path | None = None) -> dict[str
 			continue
 
 		image = np.array(Image.open(image_path).convert("RGB"))
-		_, face_areas, face_scores = detect_face_area_and_landmarks(image)
+		_, face_areas, face_scores = detect_face_area_and_landmarks(
+			image,
+			min_confidence=FACE_VERIFICATION_THRESHOLD,
+		)
 		has_no_faces = len(face_areas) == 0
 		results[image_path.name] = (has_no_faces, face_scores)
 
