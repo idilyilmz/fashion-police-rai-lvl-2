@@ -24,5 +24,3 @@ data/
 
 *.zip
 test_*.png
-
-checkpoints/
