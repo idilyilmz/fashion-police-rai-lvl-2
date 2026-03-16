@@ -6,3 +6,6 @@ optimizer: adam
 image_size: 224
 num_classes: 2
 dataset_root: dataset/gender_model
+resume_from_checkpoint: ""
+resume_optimizer_state: true
+resume_best_val_loss: true

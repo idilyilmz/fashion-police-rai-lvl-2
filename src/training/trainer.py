@@ -102,6 +102,24 @@ def append_results_csv(results_csv_path: Path, metrics: dict) -> None:
             writer.writeheader()
         writer.writerow({key: metrics.get(key) for key in fieldnames})
 
+
+def _resolve_resume_checkpoint(config: dict) -> Path | None:
+    """Resolve optional checkpoint path used to continue training."""
+
+    checkpoint_value = config.get("resume_from_checkpoint")
+    if checkpoint_value is None:
+        return None
+
+    checkpoint_text = str(checkpoint_value).strip()
+    if checkpoint_text == "":
+        return None
+
+    checkpoint_path = Path(checkpoint_text)
+    if not checkpoint_path.is_absolute():
+        checkpoint_path = Path.cwd() / checkpoint_path
+
+    return checkpoint_path.resolve()
+
 # ---------------------------------------------------------------------------
 # Epoch loop
 # ---------------------------------------------------------------------------
@@ -253,6 +271,28 @@ def train_loop(
     optimizer = Adam(model.parameters(), lr=config["learning_rate"])
     scaler = torch.amp.GradScaler(enabled=(device == "cuda"))
 
+    start_epoch = 0
+    resume_checkpoint_path = _resolve_resume_checkpoint(config)
+    if resume_checkpoint_path is not None:
+        if not resume_checkpoint_path.exists():
+            raise FileNotFoundError(f"Resume checkpoint not found: {resume_checkpoint_path}")
+
+        log(f"Resuming from checkpoint: {resume_checkpoint_path}")
+        checkpoint = torch.load(resume_checkpoint_path, map_location=device)
+
+        model.load_state_dict(checkpoint["model_state_dict"])
+
+        if bool(config.get("resume_optimizer_state", True)) and "optimizer_state_dict" in checkpoint:
+            optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+            log("Restored optimizer state")
+
+        if "scaler_state_dict" in checkpoint:
+            scaler.load_state_dict(checkpoint["scaler_state_dict"])
+            log("Restored GradScaler state")
+
+        start_epoch = int(checkpoint.get("epoch", 0))
+        log(f"Continuing from epoch {start_epoch}")
+
     image_size = config.get("image_size")
     batch_size = int(config.get("batch_size", 8))
     compute_miou = bool(config.get("compute_miou", False))
@@ -271,13 +311,24 @@ def train_loop(
     legacy_last_checkpoint_path = run_dir / "last_model.pth"
 
     best_val_loss = float("inf")
+    if resume_checkpoint_path is not None and bool(config.get("resume_best_val_loss", True)):
+        resume_val_loss = checkpoint.get("val_loss")
+        if resume_val_loss is not None:
+            best_val_loss = float(resume_val_loss)
+            log(f"Initialized best_val_loss from checkpoint: {best_val_loss:.4f}")
+
     final_val_acc = 0.0
     final_val_miou = None
     training_start = time.time()
 
-    for epoch in range(config["epochs"]):
+    for local_epoch in range(config["epochs"]):
 
-        log(f"Epoch {epoch + 1}/{config['epochs']}")
+        epoch = start_epoch + local_epoch
+
+        log(
+            f"Epoch {epoch + 1} "
+            f"(session {local_epoch + 1}/{config['epochs']})"
+        )
         epoch_start = time.time()
 
         train_loss, train_acc, train_miou = run_epoch(
@@ -319,6 +370,7 @@ def train_loop(
                 "epoch": epoch + 1,
                 "model_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
+                "scaler_state_dict": scaler.state_dict(),
                 "config": config,
                 "val_loss": val_loss,
             }
@@ -327,9 +379,10 @@ def train_loop(
             log(f"Saved new best model checkpoint: {best_checkpoint_path.name}")
 
     last_checkpoint_payload = {
-        "epoch": config["epochs"],
+        "epoch": start_epoch + config["epochs"],
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
+        "scaler_state_dict": scaler.state_dict(),
         "config": config,
     }
     torch.save(last_checkpoint_payload, last_checkpoint_path)
@@ -338,9 +391,10 @@ def train_loop(
     # Safety fallback: ensure best model checkpoints always exist.
     if not best_checkpoint_path.exists():
         fallback_payload = {
-            "epoch": config["epochs"],
+            "epoch": start_epoch + config["epochs"],
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
             "config": config,
             "val_loss": best_val_loss,
         }

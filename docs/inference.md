@@ -228,19 +228,25 @@ dataset/segmentation/
 
 ## Training
 
-Training is handled separately in `src/training/train.py` and is independent of the inference server.
+Training is handled separately in `src/segmentation/train.py` and is independent of the inference server.
 
-### Recommended params (`src/training/params.yaml`)
+### Recommended params (`src/segmentation/params.yaml`)
 
 For a machine with a capable GPU:
 ```yaml
 learning_rate: 0.0001
 batch_size: 16
-num_workers: 4
-epochs: 30
+num_workers: 6
+epochs: 40
 optimizer: adam
-image_size: 256
+image_size: 512
 num_classes: 9
+compute_miou: true
+use_class_weights: true
+pin_memory: false
+persistent_workers: false
+prefetch_factor: 1
+use_aux_classifier: false
 ```
 
 For resource-constrained hardware (e.g. Jetson on CPU):
@@ -257,13 +263,26 @@ num_classes: 9
 ### Running training
 
 ```bash
-python src/training/train.py
+python src/segmentation/train.py
 ```
 
-Checkpoints are saved to `experiments/run_XXX/best_model.pth`. After training, copy the best checkpoint for use by the inference server:
+Best checkpoints are saved to `checkpoints/segmentation_model/` and run artifacts are saved to `src/segmentation/experiments/run_XXX/`.
+
+To continue training from an existing checkpoint, set this in `src/segmentation/params.yaml`:
+
+```yaml
+resume_from_checkpoint: "checkpoints/segmentation_model/best_model.pth"
+resume_optimizer_state: true
+resume_best_val_loss: true
+epochs: 10
+```
+
+For inference, point `inference_config.yaml` to your preferred checkpoint file.
+
+Example copy command:
 
 ```bash
-cp experiments/run_XXX/best_model.pth checkpoints/best_model.pth
+cp checkpoints/segmentation_model/best_model.pth checkpoints/best_model.pth
 ```
 
 > **Note:** Training on CPU is very slow and may be killed by the OS on low-memory devices due to out-of-memory errors. A GPU is strongly recommended for training.
