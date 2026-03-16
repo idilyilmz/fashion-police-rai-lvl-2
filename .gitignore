@@ -25,4 +25,5 @@ data/
 *.zip
 test_*.png
 
+*.mp4
 *.pth

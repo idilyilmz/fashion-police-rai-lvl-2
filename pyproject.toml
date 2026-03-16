@@ -15,6 +15,7 @@ dependencies = [
     "torch",
     "torchvision",
     "torchaudio",
+    "opencv-python>=4.13.0.92",
     "uvicorn>=0.42.0",
     "fastapi>=0.135.1",
     "python-multipart>=0.0.22",
