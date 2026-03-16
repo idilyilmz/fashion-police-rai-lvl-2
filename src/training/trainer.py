@@ -163,7 +163,7 @@ def run_epoch(
         if is_training:
             optimizer.zero_grad(set_to_none=True)
 
-        with torch.set_grad_enabled(is_training):
+        if is_training:
             with torch.autocast("cuda", enabled=(device == "cuda")):
                 logits = model(images)
 
@@ -172,24 +172,35 @@ def run_epoch(
 
                 loss = loss_fn(logits, targets)
 
-            if is_training:
-                scaler.scale(loss).backward()
-                scaler.step(optimizer)
-                scaler.update()
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            with torch.inference_mode():
+                with torch.autocast("cuda", enabled=(device == "cuda")):
+                    logits = model(images)
+
+                    if prepare_logits_fn is not None:
+                        logits = prepare_logits_fn(logits, targets)
+
+                    loss = loss_fn(logits, targets)
 
         batch_size = images.size(0)
         samples += batch_size
         running_loss += loss.item() * batch_size
 
-        preds = torch.argmax(logits, dim=1)
-        acc = (preds == targets).float().mean().item()
-        running_acc += acc * batch_size
+        with torch.no_grad():
+            preds = torch.argmax(logits, dim=1)
+            acc = (preds == targets).float().mean().item()
+            running_acc += acc * batch_size
 
-        if compute_miou:
-            if num_classes is None:
-                raise ValueError("compute_miou=True requires config['num_classes']")
-            batch_miou, _ = mean_iou(preds, targets, num_classes)
-            running_miou += batch_miou * batch_size
+            if compute_miou:
+                if num_classes is None:
+                    raise ValueError("compute_miou=True requires config['num_classes']")
+                batch_miou, _ = mean_iou(preds, targets, num_classes)
+                running_miou += batch_miou * batch_size
+
+        del images, targets, logits, preds, loss
 
     epoch_miou = (running_miou / samples) if compute_miou else None
     return running_loss / samples, running_acc / samples, epoch_miou

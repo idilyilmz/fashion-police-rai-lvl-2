@@ -228,7 +228,10 @@ def train() -> None:
     log(f"Train samples: {len(train_dataset)}")
     log(f"Val samples:   {len(val_dataset)}")
 
-    use_pin_memory = torch.cuda.is_available()
+    # Memory-focused loader defaults for 16GB system RAM.
+    use_pin_memory = bool(config.get("pin_memory", False)) and torch.cuda.is_available()
+    use_persistent_workers = bool(config.get("persistent_workers", False)) and num_workers > 0
+    prefetch_factor = int(config.get("prefetch_factor", 1)) if num_workers > 0 else None
 
     train_loader = DataLoader(
         train_dataset,
@@ -236,7 +239,8 @@ def train() -> None:
         shuffle=True,
         num_workers=num_workers,
         pin_memory=use_pin_memory,
-        persistent_workers=(num_workers > 0),
+        persistent_workers=use_persistent_workers,
+        prefetch_factor=prefetch_factor,
         collate_fn=collate_batch,
     )
 
@@ -246,11 +250,15 @@ def train() -> None:
         shuffle=False,
         num_workers=num_workers,
         pin_memory=use_pin_memory,
-        persistent_workers=(num_workers > 0),
+        persistent_workers=use_persistent_workers,
+        prefetch_factor=prefetch_factor,
         collate_fn=collate_batch,
     )
 
-    model = get_model(config["num_classes"])
+    model = get_model(
+        config["num_classes"],
+        use_aux_classifier=bool(config.get("use_aux_classifier", False)),
+    )
 
     loss_fn = nn.CrossEntropyLoss()
 
