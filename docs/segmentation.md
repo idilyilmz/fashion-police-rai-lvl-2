@@ -161,9 +161,9 @@ for image, mask in DataLoader(train_dataset):
 
 ### 1. Training Pipeline Overview
 
-The training pipeline is implemented in `src/training/train.py` and orchestrates the full lifecycle of a segmentation experiment:
+The training pipeline is implemented in `src/segmentation/train.py` and orchestrates the full lifecycle of a segmentation experiment:
 
-1. Load hyperparameters from `src/training/params.yaml`.
+1. Load hyperparameters from `src/segmentation/params.yaml`.
 2. Ensure dataset split files exist (or generate them deterministically if missing).
 3. Build train/validation datasets and PyTorch `DataLoader` instances.
 4. Initialize the segmentation model, optimizer, loss, and AMP scaler.
@@ -175,7 +175,7 @@ This flow keeps model training, evaluation, and experiment bookkeeping in a sing
 
 ### 2. Model Architecture (DeepLabV3 + ResNet50)
 
-Model creation is defined in `src/training/model.py` using torchvision's DeepLabV3 with a ResNet50 backbone:
+Model creation is defined in `src/segmentation/model.py` using torchvision's DeepLabV3 with a ResNet50 backbone:
 
 - Base model: `deeplabv3_resnet50(weights="DEFAULT")`
 - Task head adaptation: the final classifier convolution is replaced to output `num_classes` channels
@@ -185,18 +185,27 @@ This architecture combines a strong pretrained encoder with a segmentation decod
 
 ### 3. Hyperparameter Configuration (`params.yaml`)
 
-Hyperparameters are configured in `src/training/params.yaml` and loaded at runtime through `src/training/config.py`.
+Hyperparameters are configured in `src/segmentation/params.yaml` and loaded at runtime through `src/training/config.py`.
 
 Typical fields include:
 
 ```yaml
 learning_rate: 0.0001
 batch_size: 16
-num_workers: 4
-epochs: 1
+num_workers: 6
+epochs: 40
 optimizer: adam
-image_size: 256
+image_size: 512
 num_classes: 9
+compute_miou: true
+use_class_weights: true
+pin_memory: false
+persistent_workers: false
+prefetch_factor: 1
+use_aux_classifier: false
+resume_from_checkpoint: ""
+resume_optimizer_state: true
+resume_best_val_loss: true
 ```
 
 Using a YAML config allows controlled experimentation without changing code.
@@ -260,7 +269,7 @@ Tracked fields include:
 Run training from the project root:
 
 ```bash
-python src/training/train.py
+python src/segmentation/train.py
 ```
 
 Expected behavior:
@@ -271,7 +280,25 @@ Expected behavior:
 4. Save checkpoints and experiment artifacts.
 5. Append the run row to `experiments/results.csv`.
 
-### 8. Reproducibility of Experiments
+### 8. Continue Training from Existing Checkpoint
+
+To continue training from a previously saved model, set these fields in `src/segmentation/params.yaml`:
+
+```yaml
+resume_from_checkpoint: "checkpoints/segmentation_model/best_model.pth"
+resume_optimizer_state: true
+resume_best_val_loss: true
+epochs: 10
+```
+
+Behavior:
+
+- `resume_from_checkpoint`: path to an existing `.pth` file.
+- `resume_optimizer_state`: if `true`, restores optimizer state so training continues smoothly.
+- `resume_best_val_loss`: if `true`, initializes best-loss tracking from the checkpoint.
+- `epochs`: number of extra epochs to run in the new session.
+
+### 9. Reproducibility of Experiments
 
 The project enforces reproducibility through configuration and artifact capture:
 

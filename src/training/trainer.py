@@ -12,6 +12,7 @@ Then it calls train_loop() and everything else is handled here.
 """
 
 from pathlib import Path
+from datetime import datetime
 import time
 import csv
 import json
@@ -101,6 +102,24 @@ def append_results_csv(results_csv_path: Path, metrics: dict) -> None:
             writer.writeheader()
         writer.writerow({key: metrics.get(key) for key in fieldnames})
 
+
+def _resolve_resume_checkpoint(config: dict) -> Path | None:
+    """Resolve optional checkpoint path used to continue training."""
+
+    checkpoint_value = config.get("resume_from_checkpoint")
+    if checkpoint_value is None:
+        return None
+
+    checkpoint_text = str(checkpoint_value).strip()
+    if checkpoint_text == "":
+        return None
+
+    checkpoint_path = Path(checkpoint_text)
+    if not checkpoint_path.is_absolute():
+        checkpoint_path = Path.cwd() / checkpoint_path
+
+    return checkpoint_path.resolve()
+
 # ---------------------------------------------------------------------------
 # Epoch loop
 # ---------------------------------------------------------------------------
@@ -162,7 +181,7 @@ def run_epoch(
         if is_training:
             optimizer.zero_grad(set_to_none=True)
 
-        with torch.set_grad_enabled(is_training):
+        if is_training:
             with torch.autocast("cuda", enabled=(device == "cuda")):
                 logits = model(images)
 
@@ -171,24 +190,35 @@ def run_epoch(
 
                 loss = loss_fn(logits, targets)
 
-            if is_training:
-                scaler.scale(loss).backward()
-                scaler.step(optimizer)
-                scaler.update()
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            with torch.inference_mode():
+                with torch.autocast("cuda", enabled=(device == "cuda")):
+                    logits = model(images)
+
+                    if prepare_logits_fn is not None:
+                        logits = prepare_logits_fn(logits, targets)
+
+                    loss = loss_fn(logits, targets)
 
         batch_size = images.size(0)
         samples += batch_size
         running_loss += loss.item() * batch_size
 
-        preds = torch.argmax(logits, dim=1)
-        acc = (preds == targets).float().mean().item()
-        running_acc += acc * batch_size
+        with torch.no_grad():
+            preds = torch.argmax(logits, dim=1)
+            acc = (preds == targets).float().mean().item()
+            running_acc += acc * batch_size
 
-        if compute_miou:
-            if num_classes is None:
-                raise ValueError("compute_miou=True requires config['num_classes']")
-            batch_miou, _ = mean_iou(preds, targets, num_classes)
-            running_miou += batch_miou * batch_size
+            if compute_miou:
+                if num_classes is None:
+                    raise ValueError("compute_miou=True requires config['num_classes']")
+                batch_miou, _ = mean_iou(preds, targets, num_classes)
+                running_miou += batch_miou * batch_size
+
+        del images, targets, logits, preds, loss
 
     epoch_miou = (running_miou / samples) if compute_miou else None
     return running_loss / samples, running_acc / samples, epoch_miou
@@ -241,6 +271,28 @@ def train_loop(
     optimizer = Adam(model.parameters(), lr=config["learning_rate"])
     scaler = torch.amp.GradScaler(enabled=(device == "cuda"))
 
+    start_epoch = 0
+    resume_checkpoint_path = _resolve_resume_checkpoint(config)
+    if resume_checkpoint_path is not None:
+        if not resume_checkpoint_path.exists():
+            raise FileNotFoundError(f"Resume checkpoint not found: {resume_checkpoint_path}")
+
+        log(f"Resuming from checkpoint: {resume_checkpoint_path}")
+        checkpoint = torch.load(resume_checkpoint_path, map_location=device)
+
+        model.load_state_dict(checkpoint["model_state_dict"])
+
+        if bool(config.get("resume_optimizer_state", True)) and "optimizer_state_dict" in checkpoint:
+            optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+            log("Restored optimizer state")
+
+        if "scaler_state_dict" in checkpoint:
+            scaler.load_state_dict(checkpoint["scaler_state_dict"])
+            log("Restored GradScaler state")
+
+        start_epoch = int(checkpoint.get("epoch", 0))
+        log(f"Continuing from epoch {start_epoch}")
+
     image_size = config.get("image_size")
     batch_size = int(config.get("batch_size", 8))
     compute_miou = bool(config.get("compute_miou", False))
@@ -250,17 +302,33 @@ def train_loop(
     best_model_dir = checkpoints_dir
     best_model_dir.mkdir(parents=True, exist_ok=True)
     
-    best_checkpoint_path = best_model_dir / "best_model.pth"
-    last_checkpoint_path = run_dir / "last_model.pth"
+    run_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    best_checkpoint_path = best_model_dir / f"best_model_{run_timestamp}.pth"
+    last_checkpoint_path = run_dir / f"last_model_{run_timestamp}.pth"
+
+    # Keep legacy filenames so existing inference configs remain valid.
+    legacy_best_checkpoint_path = best_model_dir / "best_model.pth"
+    legacy_last_checkpoint_path = run_dir / "last_model.pth"
 
     best_val_loss = float("inf")
+    if resume_checkpoint_path is not None and bool(config.get("resume_best_val_loss", True)):
+        resume_val_loss = checkpoint.get("val_loss")
+        if resume_val_loss is not None:
+            best_val_loss = float(resume_val_loss)
+            log(f"Initialized best_val_loss from checkpoint: {best_val_loss:.4f}")
+
     final_val_acc = 0.0
     final_val_miou = None
     training_start = time.time()
 
-    for epoch in range(config["epochs"]):
+    for local_epoch in range(config["epochs"]):
 
-        log(f"Epoch {epoch + 1}/{config['epochs']}")
+        epoch = start_epoch + local_epoch
+
+        log(
+            f"Epoch {epoch + 1} "
+            f"(session {local_epoch + 1}/{config['epochs']})"
+        )
         epoch_start = time.time()
 
         train_loss, train_acc, train_miou = run_epoch(
@@ -298,40 +366,40 @@ def train_loop(
 
         if val_loss < best_val_loss:
             best_val_loss = val_loss
-            torch.save(
-                {
-                    "epoch": epoch + 1,
-                    "model_state_dict": model.state_dict(),
-                    "optimizer_state_dict": optimizer.state_dict(),
-                    "config": config,
-                    "val_loss": val_loss,
-                },
-                best_checkpoint_path,
-            )
-            log("Saved new best model checkpoint")
-
-    torch.save(
-        {
-            "epoch": config["epochs"],
-            "model_state_dict": model.state_dict(),
-            "optimizer_state_dict": optimizer.state_dict(),
-            "config": config,
-        },
-        last_checkpoint_path,
-    )
-
-    # Safety fallback: ensure best_model.pth always exists.
-    if not best_checkpoint_path.exists():
-        torch.save(
-            {
-                "epoch": config["epochs"],
+            best_checkpoint_payload = {
+                "epoch": epoch + 1,
                 "model_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
+                "scaler_state_dict": scaler.state_dict(),
                 "config": config,
-                "val_loss": best_val_loss,
-            },
-            best_checkpoint_path,
-        )
+                "val_loss": val_loss,
+            }
+            torch.save(best_checkpoint_payload, best_checkpoint_path)
+            torch.save(best_checkpoint_payload, legacy_best_checkpoint_path)
+            log(f"Saved new best model checkpoint: {best_checkpoint_path.name}")
+
+    last_checkpoint_payload = {
+        "epoch": start_epoch + config["epochs"],
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),
+        "scaler_state_dict": scaler.state_dict(),
+        "config": config,
+    }
+    torch.save(last_checkpoint_payload, last_checkpoint_path)
+    torch.save(last_checkpoint_payload, legacy_last_checkpoint_path)
+
+    # Safety fallback: ensure best model checkpoints always exist.
+    if not best_checkpoint_path.exists():
+        fallback_payload = {
+            "epoch": start_epoch + config["epochs"],
+            "model_state_dict": model.state_dict(),
+            "optimizer_state_dict": optimizer.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
+            "config": config,
+            "val_loss": best_val_loss,
+        }
+        torch.save(fallback_payload, best_checkpoint_path)
+        torch.save(fallback_payload, legacy_best_checkpoint_path)
 
     total_time = time.time() - training_start
 

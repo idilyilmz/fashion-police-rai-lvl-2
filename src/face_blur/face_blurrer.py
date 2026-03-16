@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 from face_recognizer import detect_face_area_and_landmarks
 
 def blur_face(file_path: Path, np_image):
-	_, face_areas = detect_face_area_and_landmarks(np_image)
+	_, face_areas, _ = detect_face_area_and_landmarks(np_image)
 	image = Image.fromarray(np_image)
 	image_censor = ImageDraw.Draw(image)
 
