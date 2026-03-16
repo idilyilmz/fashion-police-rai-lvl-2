@@ -297,6 +297,14 @@ def train_loop(
     batch_size = int(config.get("batch_size", 8))
     compute_miou = bool(config.get("compute_miou", False))
     num_classes = int(config["num_classes"]) if compute_miou else None
+    best_model_metric = str(config.get("best_model_metric", "val_loss")).lower()
+
+    if best_model_metric not in {"val_loss", "val_miou"}:
+        raise ValueError("best_model_metric must be either 'val_loss' or 'val_miou'")
+
+    if best_model_metric == "val_miou" and not compute_miou:
+        log("best_model_metric=val_miou requires compute_miou=true; falling back to val_loss")
+        best_model_metric = "val_loss"
 
     # Use separate checkpoints_dir for best model if provided
     best_model_dir = checkpoints_dir
@@ -316,6 +324,13 @@ def train_loop(
         if resume_val_loss is not None:
             best_val_loss = float(resume_val_loss)
             log(f"Initialized best_val_loss from checkpoint: {best_val_loss:.4f}")
+
+    best_val_miou = float("-inf")
+    if resume_checkpoint_path is not None and bool(config.get("resume_best_val_miou", True)):
+        resume_val_miou = checkpoint.get("val_miou")
+        if resume_val_miou is not None:
+            best_val_miou = float(resume_val_miou)
+            log(f"Initialized best_val_miou from checkpoint: {best_val_miou:.4f}")
 
     final_val_acc = 0.0
     final_val_miou = None
@@ -364,8 +379,18 @@ def train_loop(
                 f"time={epoch_time:.2f}s"
             )
 
-        if val_loss < best_val_loss:
+        is_new_best = False
+        if best_model_metric == "val_miou":
+            if val_miou is not None and val_miou > best_val_miou:
+                best_val_miou = val_miou
+                is_new_best = True
+        elif val_loss < best_val_loss:
             best_val_loss = val_loss
+            is_new_best = True
+
+        if is_new_best:
+            if val_loss < best_val_loss:
+                best_val_loss = val_loss
             best_checkpoint_payload = {
                 "epoch": epoch + 1,
                 "model_state_dict": model.state_dict(),
@@ -373,6 +398,7 @@ def train_loop(
                 "scaler_state_dict": scaler.state_dict(),
                 "config": config,
                 "val_loss": val_loss,
+                "val_miou": val_miou,
             }
             torch.save(best_checkpoint_payload, best_checkpoint_path)
             torch.save(best_checkpoint_payload, legacy_best_checkpoint_path)
@@ -384,6 +410,8 @@ def train_loop(
         "optimizer_state_dict": optimizer.state_dict(),
         "scaler_state_dict": scaler.state_dict(),
         "config": config,
+        "val_loss": best_val_loss,
+        "val_miou": final_val_miou,
     }
     torch.save(last_checkpoint_payload, last_checkpoint_path)
     torch.save(last_checkpoint_payload, legacy_last_checkpoint_path)
@@ -397,6 +425,7 @@ def train_loop(
             "scaler_state_dict": scaler.state_dict(),
             "config": config,
             "val_loss": best_val_loss,
+            "val_miou": final_val_miou,
         }
         torch.save(fallback_payload, best_checkpoint_path)
         torch.save(fallback_payload, legacy_best_checkpoint_path)
