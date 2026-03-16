@@ -38,7 +38,7 @@ faulthandler.enable()
 torch.backends.cudnn.benchmark = True
 
 EXPERIMENTS_DIR = CURRENT_DIR / "experiments"
-CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "segmentation"
+CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "segmentation_model"
 
 
 def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bool = False) -> None:
