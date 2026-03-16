@@ -12,6 +12,8 @@ Everything else (run directories, checkpointing, metrics) is in trainer.py.
 from pathlib import Path
 import sys
 import faulthandler
+import yaml
+import numpy as np
 
 import torch
 from torch import nn
@@ -29,8 +31,8 @@ from training.config import load_config
 from training.trainer import log, train_loop
 from segmentation.model import get_model
 from dataset import PeopleClothingDataset
-from dataset_splitter import find_png_dirs, generate_split, save_split_files
-
+from dataset_splitter import compute_pixel_distribution_9_classes, find_png_dirs, generate_split, save_split_files
+from augmentation.augmentations import get_train_transforms, get_val_transforms
 
 faulthandler.enable()
 torch.backends.cudnn.benchmark = True
@@ -64,6 +66,7 @@ def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bo
             f"Image/mask mismatch: {len(image_files)} images vs {len(mask_files)} masks"
         )
 
+    # Generate new splits and save to disk
     train_files, val_files, test_files = generate_split(
         image_files=image_files,
         seed=seed,
@@ -75,23 +78,30 @@ def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bo
     save_split_files(dataset_root, train_files, val_files, test_files)
     log("Dataset splits generated")
 
-
 def collate_batch(batch):
-    """Convert numpy dataset samples into batched torch tensors."""
+    """Convert dataset samples into batched torch tensors.
+    Handles both numpy arrays (no transform) and tensors (with augmentations).
+    """
     images, masks = zip(*batch)
 
-    images_tensor = torch.stack([
-        torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
-        for img in images
-    ])
+    # handle both numpy arrays and tensors
+    if isinstance(images[0], torch.Tensor):
+        images_tensor = torch.stack(list(images)).float()
+    else:
+        images_tensor = torch.stack([
+            torch.from_numpy(img).permute(2, 0, 1).float() / 255.0
+            for img in images
+        ])
 
-    masks_tensor = torch.stack([
-        torch.from_numpy(mask).long()
-        for mask in masks
-    ])
+    if isinstance(masks[0], torch.Tensor):
+        masks_tensor = torch.stack(list(masks)).long()
+    else:
+        masks_tensor = torch.stack([
+            torch.from_numpy(mask).long()
+            for mask in masks
+        ])
 
     return images_tensor, masks_tensor
-
 
 def gpu_resize(
     images: torch.Tensor,
@@ -137,6 +147,34 @@ def make_prepare_batch(image_size: int | None):
     return prepare_batch
 
 
+def build_class_weights(dataset_root: Path, num_classes: int) -> torch.Tensor:
+    """Compute median-frequency class weights from the training split."""
+
+    _, masks_dir = find_png_dirs(dataset_root)
+    train_split = (dataset_root / "splits" / "train.txt").read_text().splitlines()
+    pixel_counter = compute_pixel_distribution_9_classes(masks_dir, train_split)
+
+    pixel_counts = np.array(
+        [pixel_counter.get(class_idx, 0) for class_idx in range(num_classes)],
+        dtype=np.float32,
+    )
+
+    if pixel_counts.sum() <= 0:
+        raise RuntimeError("Unable to compute class weights from an empty training split")
+
+    class_frequencies = pixel_counts / pixel_counts.sum()
+    nonzero_mask = class_frequencies > 0
+
+    if not np.any(nonzero_mask):
+        raise RuntimeError("Unable to compute class weights because all class frequencies are zero")
+
+    median_frequency = float(np.median(class_frequencies[nonzero_mask]))
+    class_weights = np.ones(num_classes, dtype=np.float32)
+    class_weights[nonzero_mask] = median_frequency / class_frequencies[nonzero_mask]
+
+    return torch.tensor(class_weights, dtype=torch.float32)
+
+
 def prepare_segmentation_logits(logits, targets: torch.Tensor) -> torch.Tensor:
     """Normalize segmentation model outputs to plain [N, C, H, W] logits."""
 
@@ -158,8 +196,15 @@ def train() -> None:
 
     log("Starting segmentation training")
 
+    # Load config
     config_path = CURRENT_DIR / "params.yaml"
     config = load_config(config_path)
+
+    # load augmentation config
+    aug_config_path = SRC_DIR / "augmentation" / "config.yaml"
+
+    with open(aug_config_path, "r") as f:
+        aug_config = yaml.safe_load(f) # Load augmentation config from YAML file
 
     dataset_root = Path(config.get("dataset_root", "dataset/segmentation"))
     batch_size   = int(config.get("batch_size", 8))
@@ -168,8 +213,17 @@ def train() -> None:
 
     ensure_splits_exist(dataset_root)
 
-    train_dataset = PeopleClothingDataset(dataset_root, split="train")
-    val_dataset   = PeopleClothingDataset(dataset_root, split="val")
+    train_dataset = PeopleClothingDataset(
+        dataset_root, 
+        split="train",
+        transform=get_train_transforms(aug_config)
+    )
+
+    val_dataset = PeopleClothingDataset(
+        dataset_root, 
+        split="val",
+        transform=get_val_transforms()
+    )
 
     log(f"Train samples: {len(train_dataset)}")
     log(f"Val samples:   {len(val_dataset)}")
@@ -200,6 +254,13 @@ def train() -> None:
 
     loss_fn = nn.CrossEntropyLoss()
 
+    # Optionally compute class weights to address class imbalance in the training data
+    if bool(config.get("use_class_weights", False)):
+        class_weights = build_class_weights(dataset_root, int(config["num_classes"]))
+        loss_fn = nn.CrossEntropyLoss(weight=class_weights)
+        log(f"Using class weights: {[round(float(weight), 4) for weight in class_weights]}")
+
+    # Start the training loop (defined in src/training/trainer.py, shared across tasks)
     train_loop(
         model=model,
         train_loader=train_loader,

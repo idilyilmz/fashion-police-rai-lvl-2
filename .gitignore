@@ -17,3 +17,12 @@
 
 
 data/
+*.jpg
+*.png
+*.jpeg
+*.png*.zip
+
+*.zip
+test_*.png
+
+checkpoints/

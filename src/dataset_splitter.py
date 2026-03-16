@@ -33,6 +33,8 @@ def find_png_dirs(raw_root: Path) -> tuple[Path, Path]:
     if masks_dir is None:
         raise FileNotFoundError(f"Masks dir not found under: {raw_root / 'png_masks'}")
 
+    return images_dir, masks_dir
+
 def generate_split(
     image_files: List[Path],
     seed: int,

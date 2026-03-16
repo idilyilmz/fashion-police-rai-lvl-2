@@ -1,32 +1,27 @@
-from src.segmentation.augmentations import get_train_transforms, get_val_transforms
-from src.dataset import PeopleClothingDataset
-from torch.utils.data import DataLoader
 import yaml
+import uvicorn
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
-def main():
-    # load config
-    with open("config.yaml", "r") as f:
+from src.segmentation.predictor import load_model
+from api.predict import router
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Load model once when the server starts."""
+
+    with open("src/segmentation/inference_config.yaml") as f:
         config = yaml.safe_load(f)
+    load_model(config)
+    
+    yield  # server runs here
+    # cleanup on shutdown (if needed) goes here
 
-    # create datasets
-    train_dataset = PeopleClothingDataset(
-        raw_root="dataset/segmentation",
-        split="train",
-        transform=get_train_transforms(config),
-    )
 
-    val_dataset = PeopleClothingDataset(
-        raw_root="dataset/segmentation",
-        split="val",
-        transform=get_val_transforms(), # no augmentation for validation
-    )
-
-    # create dataloaders
-    train_loader = DataLoader(train_dataset, batch_size=8, shuffle=True)
-    val_loader = DataLoader(val_dataset, batch_size=8, shuffle=False)
-
-    print(f"Train size: {len(train_dataset)}")
-    print(f"Val size: {len(val_dataset)}")
+app = FastAPI(lifespan=lifespan)
+app.include_router(router)
+app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=False)
