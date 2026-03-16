@@ -15,6 +15,7 @@ dependencies = [
     "torch",
     "torchvision",
     "torchaudio",
+    "opencv-python>=4.13.0.92",
 ]
 
 [tool.uv.sources]

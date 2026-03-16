@@ -72,7 +72,11 @@ class WebcamStream:
 					break
 				
 				blurred_frame = blur_frame(frame)
-				
+
+				cv2.imshow("Face Blur Preview", blurred_frame)
+				if cv2.waitKey(1) & 0xFF == ord("q"):
+					break
+
 				if record_path:
 					if not self._writer:
 						h, w = blurred_frame.shape[:2]
@@ -90,6 +94,7 @@ class WebcamStream:
 			self._writer.release()
 		if self.capture:
 			self.capture.release()
+		cv2.destroyAllWindows()
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Live face blur for webcam/stream input.")
