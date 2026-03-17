@@ -3,8 +3,8 @@ import torchvision.transforms as T
 import torchvision.transforms.functional as TF
 
 from PIL import Image
-from src.segmentation.model import get_model
-from src.segmentation.predictor import _load_checkpoint_state
+from src.backend.gender_model import get_model
+from src.backend.segmentation.predictor import _load_checkpoint_state
 
 def test_model_loads_and_predicts():
     """
