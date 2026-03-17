@@ -26,7 +26,7 @@ def blur_face(file_path: Path, np_image):
 def blur_frame(np_image: np.ndarray) -> np.ndarray:
 	"""Blur faces in a single BGR frame while leaving non-face pixels unchanged."""
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
-	_, face_areas = detect_face_area_and_landmarks(rgb_image)
+	_, face_areas, _ = detect_face_area_and_landmarks(rgb_image)
 	blurred_frame = np_image.copy() # Keep in BGR for OpenCV processing.
 
 	for left, top, right, bottom in face_areas:
