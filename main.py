@@ -4,14 +4,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from src.segmentation.predictor import load_model
+from src.backend.segmentation.predictor import load_model
 from api.predict import router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load model once when the server starts."""
 
-    with open("src/segmentation/inference_config.yaml") as f:
+    with open("src/backend/segmentation/inference_config.yaml") as f:
         config = yaml.safe_load(f)
     load_model(config)
     
@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
-app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+app.mount("/", StaticFiles(directory="src/frontend", html=True), name="frontend")
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=False)

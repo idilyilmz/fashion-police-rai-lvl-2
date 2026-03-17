@@ -25,7 +25,7 @@ Runs the preprocessed tensor through the model and returns the predicted segment
 ```python
 from src.segmentation.predictor import pre_process, load_model, predict
 
-config = yaml.safe_load(open("src/segmentation/inference_config.yaml"))
+config = yaml.safe_load(open("src/segmentation/backend/inference_config.yaml"))
 
 load_model(config)
 tensor, original_image = pre_process(image_bytes, config)
@@ -112,7 +112,7 @@ The FastAPI server uses the modern `lifespan` context manager (replacing the dep
 ```python
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    with open("src/segmentation/inference_config.yaml") as f:
+    with open("src/backend/segmentation/inference_config.yaml") as f:
         config = yaml.safe_load(f)
     load_model(config)
     yield
@@ -139,7 +139,7 @@ The frontend communicates with the backend via a `POST /predict` request using `
 
 ---
 
-### 6. Config (`src/segmentation/inference_config.yaml`)
+### 6. Config (`src/segmentation/backend/inference_config.yaml`)
 ```yaml
 inference:
   checkpoint: checkpoints/best_model.pth
