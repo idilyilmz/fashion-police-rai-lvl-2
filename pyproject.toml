@@ -20,6 +20,7 @@ dependencies = [
     "fastapi>=0.135.1",
     "python-multipart>=0.0.22",
     "simsimd>=6.5.16",
+    "huggingface-hub>=1.7.1",
 ]
 
 [tool.uv.sources]
