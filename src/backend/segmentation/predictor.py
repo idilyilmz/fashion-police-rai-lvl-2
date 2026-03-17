@@ -4,7 +4,7 @@ import numpy as np
 
 from PIL import Image
 from torchvision import transforms
-from src.segmentation.model import get_model
+from src.backend.gender_model.model import get_model
 
 # load model at startup
 _model = None
