@@ -1,0 +1,3 @@
+filename,predicted_class,confidence,heatmap_file
+1024x576a.jpg,Male,0.644,1024x576a_heatmap.jpg
+image.png,Male,0.6281,image_heatmap.jpg

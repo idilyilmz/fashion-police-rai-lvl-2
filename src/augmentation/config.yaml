@@ -1,0 +1,12 @@
+augmentation:
+  enabled: true
+  horizontal_flip: true
+  vertical_flip: false
+  rotation_limit: 10
+  scale_limit: 0.15
+  brightness_contrast: true
+  random_crop: 
+    enabled: false
+    height: 512
+    width: 512
+  
