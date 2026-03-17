@@ -46,3 +46,9 @@ def generate_confusion_matrix(
 
 
 if __name__ == "__main__":
+    # voorbeelddata
+    y_true = [0, 0, 1, 1, 2, 2]
+    y_pred = [0, 0, 1, 0, 2, 1]
+    class_names = ["Class A", "Class B", "Class C"]
+
+    generate_confusion_matrix(y_true, y_pred, class_names)
