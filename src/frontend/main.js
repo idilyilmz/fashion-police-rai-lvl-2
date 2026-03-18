@@ -43,8 +43,14 @@ async function runPrediction() {
 		});
 
 		if (!response.ok) {
-			const err = await response.json();
-			throw new Error(err.detail || "Something went wrong.");
+			let errorMessage = "Something went wrong.";
+			try {
+				const err = await response.json();
+				errorMessage = err.detail || errorMessage;
+			} catch {
+				errorMessage = await response.text();
+			}
+			throw new Error(errorMessage);
 		}
 
 		const data = await response.json();
