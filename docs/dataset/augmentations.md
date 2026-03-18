@@ -33,7 +33,7 @@ The augmentation pipeline applies random transformations to training images usin
 #### Usage: 
 
 ```
-from src.segmentation.augmentations import get_train_transforms, get_val_transforms
+from augmentation.augmentations import get_train_transforms, get_val_transforms
 
 train_transform = get_train_transforms(config)
 val_transform = get_val_transforms()
@@ -88,13 +88,13 @@ val_dataset = PeopleClothingDataset(
 
 ```
 studio-rai-group-project-HX1R/
-├── config.yaml                          # Augmentation configuration
-├── main.py                              # Wires datasets and dataloaders
-├── requirements.txt                     # Includes albumentations>=1.3.0
+├── main.py
+├── requirements.txt
 └── src/
-    ├── dataset.py                       # PeopleClothingDataset (transform hook)
-    └── segmentation/
-        └── augmentations.py             # get_train_transforms / get_val_transforms
+    └── backend/
+        └── augmentation/
+            ├── augmentations.py
+            └── config.yaml          
 ```
 
 ## Testing

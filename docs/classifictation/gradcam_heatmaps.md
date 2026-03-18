@@ -41,10 +41,14 @@ The method works by:
 The following components were implemented in the project:
 
 ```
-src/gender_model/
-├── train_model.py
-├── gradcam.py
-└── generate_heatmaps.py
+src/
+└── backend/
+    └── gender_model/
+        ├── generate_heatmaps.py
+        ├── gradcam.py
+        ├── model.py
+        ├── params.yaml
+        └── train.py
 ```
 
 ### train_model.py
@@ -118,7 +122,7 @@ reports/
 Run:
 
 ```
-python src/gender_model/train_model.py
+python src/backend/gender_model/train.py
 ```
 
 This generates the trained model file:
@@ -134,7 +138,9 @@ models/gender_model.pth
 Place images inside the following folder:
 
 ```
-test_images/
+tests/
+└── samples/
+    └── test_images/
 ```
 
 Example:
@@ -154,7 +160,7 @@ test_images/
 Run the script:
 
 ```
-python src/gender_model/generate_heatmaps.py
+python src/backend/gender_model/generate_heatmaps.py
 ```
 
 The script will:
