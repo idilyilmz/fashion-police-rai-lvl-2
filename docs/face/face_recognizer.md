@@ -12,7 +12,7 @@ The module accepts an RGB image (`numpy.ndarray`) and returns:
 
 ## File Location
 
-- Module: `src/face_blur/face_recognizer.py`
+- Module: `src/backend/face_blur/face_recognizer.py`
 
 ## Detection Strategy
 

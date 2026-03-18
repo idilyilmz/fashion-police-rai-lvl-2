@@ -2,7 +2,7 @@
 
 ## Overview
 
-Folder processing in `src/face_blur/file_processor.py` iterates through the selected directory, prints progress, and processes each file according to its extension.
+Folder processing in `src/backend/face_blur/file_processor.py` iterates through the selected directory, prints progress, and processes each file according to its extension.
 
 The implementation is in:
 

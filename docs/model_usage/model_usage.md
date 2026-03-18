@@ -87,7 +87,7 @@ print(f"Model downloaded to: {target_path}")
 Run:
 
 ``` bash
-uv run python download_model.py
+uv run python src/backend/segmentatio/download_model.py
 ```
 
 ------------------------------------------------------------------------

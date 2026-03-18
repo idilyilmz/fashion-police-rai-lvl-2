@@ -21,7 +21,7 @@ These metrics provide insight into the performance and reliability of the model.
 The implementation is located in:
 
 ```
-src/metrics.py
+src/backend/evaluation/metrics.py
 ```
 
 ---
