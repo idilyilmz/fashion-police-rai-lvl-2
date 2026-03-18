@@ -6,8 +6,8 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 from PIL import Image
 
-from src.backend.segmentation.predictor import pre_process, predict
-from src.backend.segmentation.visualizer import mask_to_image, overlay_mask
+from src.model.segmentation.predictor import pre_process, predict
+from src.model.segmentation.visualizer import mask_to_image, overlay_mask
 
 router = APIRouter()
 
@@ -15,7 +15,7 @@ ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "image/bmp"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
 def load_config():
-    with open("src/backend/segmentation/inference_config.yaml") as f:
+    with open("src/model/segmentation/inference_config.yaml") as f:
         return yaml.safe_load(f)
 
 # load config once at module import, not per request

@@ -8,9 +8,9 @@ from PIL import Image
 # make sure project root is on the path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.backend.segmentation.predictor import pre_process, load_model, predict
+from src.model.segmentation.predictor import pre_process, load_model, predict
 
-import src.backend.segmentation.predictor as predictor_module
+import src.model.segmentation.predictor as predictor_module
 
 @pytest.fixture(autouse=True)
 def reset_model():
