@@ -4,14 +4,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from src.backend.segmentation.predictor import load_model
-from api.predict import router
+from src.model.segmentation.predictor import load_model
+from src.backend.api.predict import router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load model once when the server starts."""
 
-    with open("src/backend/segmentation/inference_config.yaml") as f:
+    with open("src/model/segmentation/inference_config.yaml") as f:
         config = yaml.safe_load(f)
     load_model(config)
     
