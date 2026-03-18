@@ -1,56 +1,55 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fashion Segmentation</title>
-    <link rel="stylesheet" href="styles.css">
-    <script src="main.js"></script>
-</head>
-<body>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Fashion Segmentation</title>
+        <link rel="stylesheet" href="styles.css">
+    </head>
+    <body>
+        <h1>Fashion Segmentation</h1>
+        <p class="subtitle">Upload an image to generate a segmentation mask</p>
 
-    <h1>Fashion Segmentation</h1>
-    <p class="subtitle">Upload an image to generate a segmentation mask</p>
-
-    <div class="upload-area">
-        <label for="fileInput" class="upload-button">Choose Image</label>
-        <input type="file" id="fileInput" accept="image/jpeg, image/png, image/webp, image/bmp">
-        <span class="file-name" id="fileName"></span>
-        <button class="predict-button" id="predictButton" onclick="runPrediction()">
-            Run Segmentation
-        </button>
-    </div>
-
-    <div class="loading" id="loading">Running segmentation, please wait...</div>
-    <div class="error" id="error"></div>
-
-    <div class="results" id="results">
-        <div class="result-card">
-            <h3>Original Image</h3>
-            <img id="originalImage" src="" alt="Original">
+        <div class="upload-area">
+            <label for="fileInput" class="upload-button">Choose Image</label>
+            <input type="file" id="fileInput" accept="image/jpeg, image/png, image/webp, image/bmp">
+            <span class="file-name" id="fileName"></span>
+            <button class="predict-button" id="predictButton" onclick="runPrediction()">
+                Run Segmentation
+            </button>
         </div>
-        <div class="result-card">
-            <h3>Segmentation Mask</h3>
-            <img id="maskImage" src="" alt="Mask">
-            <a class="download-link" id="downloadMask" download="mask.png">Download mask</a>
-        </div>
-        <div class="result-card">
-            <h3>Overlay</h3>
-            <img id="overlayImage" src="" alt="Overlay">
-            <a class="download-link" id="downloadOverlay" download="overlay.png">Download overlay</a>
-        </div>
-    </div>
 
-    <div class="legend" id="legend">
-        <div class="legend-item"><div class="legend-color" style="background:#000000"></div> Background</div>
-        <div class="legend-item"><div class="legend-color" style="background:#ff5050"></div> Upper body</div>
-        <div class="legend-item"><div class="legend-color" style="background:#5050ff"></div> Lower body</div>
-        <div class="legend-item"><div class="legend-color" style="background:#ff8c00"></div> Full body</div>
-        <div class="legend-item"><div class="legend-color" style="background:#50c850"></div> Shoes</div>
-        <div class="legend-item"><div class="legend-color" style="background:#c850c8"></div> Accessories</div>
-        <div class="legend-item"><div class="legend-color" style="background:#ffdc96"></div> Skin</div>
-        <div class="legend-item"><div class="legend-color" style="background:#50c8c8"></div> Hair</div>
-        <div class="legend-item"><div class="legend-color" style="background:#969696"></div> Other</div>
-    </div>
-</body>
+        <div class="loading" id="loading">Running segmentation, please wait...</div>
+        <div class="error" id="error"></div>
+
+        <div class="results" id="results">
+            <div class="result-card">
+                <h3>Original Image</h3>
+                <img id="originalImage" src="" alt="Original">
+            </div>
+            <div class="result-card">
+                <h3>Segmentation Mask</h3>
+                <img id="maskImage" src="" alt="Mask">
+                <a class="download-link" id="downloadMask" download="mask.png">Download mask</a>
+            </div>
+            <div class="result-card">
+                <h3>Overlay</h3>
+                <img id="overlayImage" src="" alt="Overlay">
+                <a class="download-link" id="downloadOverlay" download="overlay.png">Download overlay</a>
+            </div>
+        </div>
+
+        <div class="legend" id="legend">
+            <div class="legend-item"><div class="legend-color" style="background:#000000"></div> Background</div>
+            <div class="legend-item"><div class="legend-color" style="background:#ff5050"></div> Upper body</div>
+            <div class="legend-item"><div class="legend-color" style="background:#5050ff"></div> Lower body</div>
+            <div class="legend-item"><div class="legend-color" style="background:#ff8c00"></div> Full body</div>
+            <div class="legend-item"><div class="legend-color" style="background:#50c850"></div> Shoes</div>
+            <div class="legend-item"><div class="legend-color" style="background:#c850c8"></div> Accessories</div>
+            <div class="legend-item"><div class="legend-color" style="background:#ffdc96"></div> Skin</div>
+            <div class="legend-item"><div class="legend-color" style="background:#50c8c8"></div> Hair</div>
+            <div class="legend-item"><div class="legend-color" style="background:#969696"></div> Other</div>
+        </div>
+    </body>
+    <script src="main.js" defer></script>
 </html>
