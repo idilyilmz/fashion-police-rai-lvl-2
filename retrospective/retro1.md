@@ -8,7 +8,7 @@
 - Manier hoe we met issue board werken
 - Hulp bieden aan elkaar
 - Taakverdeling houden
-- MR's blijen doen
+- MR's blijven doen
   
 ## vraag 2: waar moeten we mee stoppen
 
@@ -16,18 +16,41 @@
   
 ## vraag 3: wat moeten we anders doen
 
-- officieler communiceren
+- officiëler communiceren
 - beter gecombineerd werken
 
 ## vraag 4: wat moeten we meer doen
 
 - Learning stories
-- Standups
+- Stand-ups
 - maandag merge dag
-- documentatie voor mensen en voor context
+- documentatie voor mensen en voor context splitsen
 
 ## vraag 5: wat moeten we minder doen
 
-- Zinloos docu schrijven
+- Zinloos documentatie schrijven
 
-## verbeterpunten
+## Verbeterpunten
+
+### Documentatie
+
+Documentatie die nuttig is om te lezen voor mensen moet afgesplitst worden van de documentatie die nuttig is voor AI context.
+Nuttige Documentatie: Handleidingen, Infrastructuur, Structure documentatie, Diagrams.
+Niet nuttige documentatie: AI generated technische documentatie, context documentatie voor AI's.
+
+### Stand-ups
+
+Iedere schooldag: Standup.
+
+- Wat heb ik gister/afgelopen werkdag gedaan?
+- Wat ga ik vandaag doen?
+- Loop ik ergens tegenaan?
+
+Niet schooldagen: Kort berichtje.
+
+- Ik ben vandaag wel/niet beschikbaar.
+- (Indien wel beschikbaar) Dit ga ik vandaag doen.
+
+### Mergen
+
+Iedere maandag wordt de huidige dev code gecheckt en indien het werkt gemerged naar main.
