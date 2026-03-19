@@ -65,3 +65,31 @@ The function `_next_free_index()` scans the target directory at call time and in
 - Indices may have gaps if files were deleted, but will never collide
 - On a fresh directory, the firts file is always `_0001`
 
+## Validation 
+
+Every generated filename is checked by `_is_valid()`, which rejects any name containing characters outside `[a-z, A-Z, 0-9, _, .]`. Under normal use this check always passes - it is safeguard against unexpected future changes.
+
+## Tests
+
+File: `tests/test_file_naming.py`
+
+Run from the project root:
+
+```
+pytest tests/test_file_naming.py -v
+```
+
+| Test class | What it covers |
+| ---|---|
+| `TestNamingPattern` | generated names match the fixed pattern |
+| `TestNoInvalidCharacters` | generated names contain only safe characters |
+| `TestUniqueness` | No duplicate names are returned across nultiple calls |
+| `TestEdgeCases` | Missing directories raise errors; large existing sets are handled |
+
+## Acceptance Criteria
+
+| Criterion | How it is met | 
+| --- | --- |
+| Elk opgeslagen bestand krijgt een naam volgens één vast patroon | `_build_name()` enforces the format on every call |
+| Bestandsnamen bevatten geen ongeldige tekens | `_is_valid()` validates every generated name | 
+| Er worden geen bestanden overschreven door dubbele namen | `_next_free_index()` always finds a free slot before returning | 
