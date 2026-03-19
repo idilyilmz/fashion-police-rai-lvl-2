@@ -2,7 +2,7 @@
 
 ## Overview
 
-The video processing flow in `src/face_blur/file_processor.py` samples a video at fixed time intervals, detects faces in sampled frames, and writes a processed output image per sampled second.
+The video processing flow in `src/backend/face_blur/file_processor.py` samples a video at fixed time intervals, detects faces in sampled frames, and writes a processed output image per sampled second.
 
 The implementation is in:
 
@@ -55,7 +55,7 @@ Note:
 
 ## Configuration Constants
 
-Defined in `src/face_blur/file_processor.py`:
+Defined in `src/backend/face_blur/file_processor.py`:
 
 - `MILLISECONDS_PER_SECOND = 1000`
 - `VIDEO_FRAME_SAMPLE_STEP_SECONDS = 1`

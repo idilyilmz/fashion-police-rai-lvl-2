@@ -15,21 +15,21 @@ The dataset must follow this structure:
 
 ```
 dataset/
-    class_1/
-        image1.jpg
-        image2.jpg
-    class_2/
-        image1.jpg
-        image2.jpg
+├── class_1/
+│   ├── image1.jpg
+│   └── image2.jpg
+└── class_2/
+    ├── image1.jpg
+    └── image2.jpg
 ```
 
 Example:
 
 ```
 data/
-    gender_dataset/
-        male/
-        female/
+└── gender_dataset/
+    ├── male/
+    └── female/
 ```
 
 ---
@@ -49,7 +49,7 @@ data/
 Run the analysis script from the project root:
 
 ```
-python src/dataset_analysis.py
+python src/backend/dataset_analysis.py
 ```
 
 ---

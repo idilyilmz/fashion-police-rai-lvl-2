@@ -1,7 +1,3 @@
-
-
----
-
 # Dataset Validator
 
 ## Overview
@@ -24,7 +20,7 @@ If any of these checks fail, the program stops with a clear error message.
 # File
 
 ```
-src/dataset_validator.py
+src/backend/dataset_validator.py
 ```
 
 ---
@@ -108,7 +104,7 @@ The validator can be run directly or used within other scripts.
 Run from the project root:
 
 ```
-python src/dataset_validator.py
+python src/backend/dataset_validator.py
 ```
 
 This uses the following default configuration:
@@ -144,7 +140,7 @@ This is typically used before starting model training.
 File:
 
 ```
-src/gender_model/train.py
+src/backend/gender_model/train.py
 ```
 
 Example:

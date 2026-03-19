@@ -4,7 +4,7 @@ import numpy as np
 
 from PIL import Image
 from torchvision import transforms
-from src.segmentation.model import get_model
+from src.model.segmentation.model import get_model
 
 # load model at startup
 _model = None
@@ -90,11 +90,13 @@ def load_model(config):
    checkpoint_path = config["inference"]["checkpoint"]
    num_classes = config["model"]["num_classes"] # from config
 
-   _device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+   device_str = config.get("inference", {}).get("device", "cpu")
+   _device = torch.device(device_str)
+
    _model = get_model(num_classes=num_classes)
 
    try:
-      ck = torch.load(checkpoint_path, map_location=_device)
+      ck = torch.load(checkpoint_path, map_location="cpu")
       state_dict = ck["model_state_dict"] # checkpoint should have "model_state_dict" key with weights
       _load_checkpoint_state(_model, state_dict)
       _model.to(_device)
@@ -103,7 +105,7 @@ def load_model(config):
       if _device.type == "cuda" and "no kernel image is available for execution on the device" in str(exc):
          print("Warning: CUDA is unavailable for this GPU/PyTorch build. Falling back to CPU for inference.")
          _device = torch.device("cpu")
-         ck = torch.load(checkpoint_path, map_location=_device)
+         ck = torch.load(checkpoint_path, map_location="cpu")
          state_dict = ck["model_state_dict"]
          _load_checkpoint_state(_model, state_dict)
          _model.to(_device)

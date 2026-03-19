@@ -6,8 +6,8 @@ This file documents where model artifacts are currently saved.
 
 Both model-specific train files use the shared training engine in `src/training/trainer.py`:
 
-- `src/gender_model/train.py`
-- `src/segmentation/train.py`
+- `src/backend/gender_model/train.py`
+- `src/backend/segmentation/train.py`
 
 What still happens in the separate train files:
 
