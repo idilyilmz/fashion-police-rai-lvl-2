@@ -198,9 +198,9 @@ def main() -> None:
     print(f"Val:   {len(val_files)}")
     print(f"Test:  {len(test_files)}")
 
-    save_split_files(raw_root, train_files, val_files, test_files)
+    splits_dir = save_split_files(raw_root, train_files, val_files, test_files)
 
-    print("Split files saved to:", raw_root / "splits")
+    print("Split files saved to:", splits_dir)
 
     train_pixels = compute_pixel_distribution_9_classes(masks_dir, train_files)
     val_pixels = compute_pixel_distribution_9_classes(masks_dir, val_files)
@@ -210,22 +210,23 @@ def main() -> None:
     print_pixel_distribution(val_pixels, "Validation")
     print_pixel_distribution(test_pixels, "Test")
 
+    # save plots alongside split files for consistency and easy access
     plot_pixel_distribution(
-    train_pixels,
-    "Train Pixel Distribution",
-    "train_pixel_distribution.png"
+        train_pixels,
+        "Train Pixel Distribution",
+        str(splits_dir / "train_pixel_distribution.png"),
     )
 
     plot_pixel_distribution(
         val_pixels,
         "Validation Pixel Distribution",
-        "val_pixel_distribution.png"
+        str(splits_dir / "val_pixel_distribution.png"),
     )
 
     plot_pixel_distribution(
         test_pixels,
         "Test Pixel Distribution",
-        "test_pixel_distribution.png"
+        str(splits_dir / "test_pixel_distribution.png"),
     )
 
 
