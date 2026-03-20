@@ -1,6 +1,7 @@
+from datetime import date
+
 import numpy as np
 import argparse
-import os
 import time
 import cv2
 
@@ -12,29 +13,20 @@ from PIL import Image, ImageDraw
 from face_recognizer import detect_face_area_and_landmarks
 
 def blur_face(file_path: Path, np_image):
-	_, face_areas, _ = detect_face_area_and_landmarks(np_image)
-	image = Image.fromarray(np_image)
+	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
+	_, face_areas, _ = detect_face_area_and_landmarks(rgb_image)
+	image = Image.fromarray(rgb_image)
 	image_censor = ImageDraw.Draw(image)
 
 	for left, top, right, bottom in face_areas:
 		image_censor.rectangle([(left, top), (right, bottom)], fill="black")
 
-	output_image_path = Path(__file__).resolve().parents[2] / "face_blur_test_images"
+	output_image_path = Path(__file__).resolve().parents[3] / "face_blur_test_images"
+	output_image_path.mkdir(parents=True, exist_ok=True)
 	output_path = output_image_path / f"{file_path.stem}_blurred.png"
 	image.save(output_path)
 
-def blur_frame(np_image: np.ndarray) -> np.ndarray:
-	"""Blur faces in a single BGR frame while leaving non-face pixels unchanged."""
-	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
-	_, face_areas, _ = detect_face_area_and_landmarks(rgb_image)
-	blurred_frame = np_image.copy() # Keep in BGR for OpenCV processing.
-
-	for left, top, right, bottom in face_areas:
-		face_region = blurred_frame[top:bottom, left:right]
-		if face_region.size > 0:
-			blurred_frame[top:bottom, left:right] = cv2.GaussianBlur(face_region, (31, 31), 0)
-
-	return blurred_frame
+	return cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
 
 class WebcamStream:
 	"""Captures a webcam or video stream and applies real-time face blurring to every frame."""
@@ -71,17 +63,7 @@ class WebcamStream:
 					print("Failed to grab frame.")
 					break
 				
-				blurred_frame = blur_frame(frame)
-
-				cv2.imshow("Face Blur Preview", blurred_frame)
-				if cv2.waitKey(1) & 0xFF == ord("q"):
-					break
-
-				if record_path:
-					if not self._writer:
-						h, w = blurred_frame.shape[:2]
-						self._writer = cv2.VideoWriter(record_path, fourcc, self._fps, (w, h))
-					self._writer.write(blurred_frame)
+				blur_face(Path(f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"), frame)
 				
 		except KeyboardInterrupt:
 			print("Stopping (KeyboardInterrupt).")
