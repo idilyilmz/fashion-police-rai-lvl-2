@@ -42,7 +42,10 @@ def generate_split(
     val_ratio: float,
     test_ratio: float,
 ) -> Tuple[List[str], List[str], List[str]]:
-    """Generate reproducible train/val/test split with fixed seed."""
+    """
+    Generate reproducible train/val/test split with fixed seed.
+    Items are shuffled once and then sliced according to ratios. Ratios must sum to 1.0.
+    """
 
     if not np.isclose(train_ratio + val_ratio + test_ratio, 1.0):
         raise ValueError("Ratios must sum to 1.0")
@@ -73,14 +76,23 @@ def save_split_files(
     train_files: List[str],
     val_files: List[str],
     test_files: List[str],
-) -> None:
+) -> Path:
+
+    """
+    Save split filenames to train/val/test .txt files.
+    Returns the splits directory path so callers can use it (e.g. for plots).
+    """
 
     splits_dir = raw_root / "splits"
     splits_dir.mkdir(exist_ok=True)
 
-    (splits_dir / "train.txt").write_text("\n".join(train_files))
-    (splits_dir / "val.txt").write_text("\n".join(val_files))
-    (splits_dir / "test.txt").write_text("\n".join(test_files))
+    # Trailing newline follows unix convention and avoids issues with
+    # some dataset loaders that read line-by-line
+    (splits_dir / "train.txt").write_text("\n".join(train_files) + "\n")
+    (splits_dir / "val.txt").write_text("\n".join(val_files) + "\n")
+    (splits_dir / "test.txt").write_text("\n".join(test_files) + "\n")
+
+    return splits_dir
 
 def mask_path_from_image(masks_dir: Path, image_filename: str) -> Path:
     """
