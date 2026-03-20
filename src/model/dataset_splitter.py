@@ -47,6 +47,10 @@ def generate_split(
     if not np.isclose(train_ratio + val_ratio + test_ratio, 1.0):
         raise ValueError("Ratios must sum to 1.0")
 
+    # Guard: catch empty or missing dataset early
+    if not image_files:
+        raise ValueError("No image files provided for splitting.")
+
     random.seed(seed)  # Ensure reproducible shuffle across runs
 
     filenames = [p.name for p in image_files]
