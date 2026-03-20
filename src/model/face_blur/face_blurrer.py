@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 from face_recognizer import detect_face_area_and_landmarks
 
-def blur_face(file_path: Path, np_image):
+def blur_face(file_path: Path, np_image, save_frame_to_disk: bool = True):
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
 	_, face_areas, _ = detect_face_area_and_landmarks(rgb_image)
 	image = Image.fromarray(rgb_image)
@@ -21,10 +21,11 @@ def blur_face(file_path: Path, np_image):
 	for left, top, right, bottom in face_areas:
 		image_censor.rectangle([(left, top), (right, bottom)], fill="black")
 
-	output_image_path = Path(__file__).resolve().parents[3] / "face_blur_test_images"
-	output_image_path.mkdir(parents=True, exist_ok=True)
-	output_path = output_image_path / f"{file_path.stem}_blurred.png"
-	image.save(output_path)
+	if save_frame_to_disk:
+		output_image_path = Path(__file__).resolve().parents[3] / "face_blur_test_images"
+		output_image_path.mkdir(parents=True, exist_ok=True)
+		output_path = output_image_path / f"{file_path.stem}_blurred.png"
+		image.save(output_path)
 
 	return cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
 
@@ -52,6 +53,7 @@ class WebcamStream:
 			print(f"Recording started: {record_path}")
 			
 		start_time = time.monotonic()
+		next_save_time = start_time
 		try:
 			while True:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
@@ -62,8 +64,21 @@ class WebcamStream:
 				if not ret:
 					print("Failed to grab frame.")
 					break
-				
-				blur_face(Path(f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"), frame)
+
+				now = time.monotonic()
+				should_save = now >= next_save_time
+				blurred_frame = blur_face(
+					Path(f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"),
+					frame,
+					save_frame_to_disk=should_save,
+				)
+				cv2.imshow("Face Blur Preview", blurred_frame)
+
+				if should_save:
+					next_save_time = now + 1.0
+
+				if cv2.waitKey(1) & 0xFF == ord("q"):
+					break
 				
 		except KeyboardInterrupt:
 			print("Stopping (KeyboardInterrupt).")
