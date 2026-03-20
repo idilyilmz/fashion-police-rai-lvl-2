@@ -38,7 +38,7 @@ class WebcamStream:
 		self._writer = None
 		self._fps: float = 30.0
 
-	def start_stream(self, record_path: Optional[str] = None, max_seconds: Optional[float] = None):
+	def start_stream(self, max_seconds: Optional[float] = None):
 		"""Open the camera and start reading frames in a loop.""" 
 		self.capture = cv2.VideoCapture(self.camera_source)
 		if not self.capture.isOpened():
