@@ -91,12 +91,10 @@ class WebcamStream:
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Live face blur for webcam/stream input.")
 	parser.add_argument("--source", default="0")
-	parser.add_argument("--record-path", default="recorded_blurred_output.mp4")
 	parser.add_argument("--max-seconds", type=float, default=None)
 	args = parser.parse_args()
 	
 	source = int(args.source) if args.source.isdigit() else args.source
 	WebcamStream(camera_source=source).start_stream(
-        record_path=args.record_path,
         max_seconds=args.max_seconds
     )
