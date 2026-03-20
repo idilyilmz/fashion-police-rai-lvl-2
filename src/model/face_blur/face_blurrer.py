@@ -46,12 +46,7 @@ class WebcamStream:
 			
 		fps = self.capture.get(cv2.CAP_PROP_FPS)
 		self._fps = fps if fps and fps > 0 else 30.0
-		
-		if record_path:
-			Path(record_path).parent.mkdir(parents=True, exist_ok=True)
-			fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-			print(f"Recording started: {record_path}")
-			
+					
 		start_time = time.monotonic()
 		next_save_time = start_time
 		try:
