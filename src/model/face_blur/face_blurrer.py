@@ -9,19 +9,13 @@ from typing import Optional, Union
 
 from pathlib import Path
 from PIL import Image, ImageDraw
-from insightface.app import FaceAnalysis
 
 from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer
 
-def get_face_areas(model: FaceAnalysis, np_image) -> list:
-	# Downscale image by 50% before sending it to the heavy AI model for faster inference
-	small_frame = cv2.resize(np_image, (0, 0), fx=0.5, fy=0.5)
-	rgb_image = cv2.cvtColor(small_frame, cv2.COLOR_BGR2RGB)
+def get_face_areas(model, np_image) -> list:
+	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
 	_, face_areas, _ = detect_face_area_and_landmarks(model, rgb_image)
-	
-	# Scale the bounding boxes back up by 2x so they match the original image size
-	scaled_areas = [(int(l*2), int(t*2), int(r*2), int(b*2)) for l, t, r, b in face_areas]
-	return scaled_areas
+	return face_areas
 
 def apply_blur(np_image, face_areas: list, file_path: Path, save_frame_to_disk: bool = True):
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
@@ -47,7 +41,7 @@ class WebcamStream:
 		self.capture = None
 		self._writer = None
 		self._fps: float = 30.0
-		self._processed_frames_per_second = 4
+		self._processed_frames_per_second = 50
 		self.model = get_face_analyzer()
 
 	def start_stream(self, max_seconds: Optional[float] = None):
@@ -84,7 +78,7 @@ class WebcamStream:
 				if now >= next_process_time or last_processed_frame is None:
 					face_areas = get_face_areas(self.model, frame)
 					
-					current_time_str = time.strftime("%d-%m-%Y - %H:%M:%S")
+					current_time_str = time.strftime("%d-%m-%Y - %H;%M;%S")
 					
 					last_processed_frame = apply_blur(
 						frame,
