@@ -84,7 +84,7 @@ class WebcamStream:
 				if now >= next_process_time or last_processed_frame is None:
 					face_areas = get_face_areas(self.model, frame)
 					
-					current_time_str = time.strftime("%d-%m-%Y - %H;%M;%S")
+					current_time_str = time.strftime("%d-%m-%Y - %H:%M:%S")
 					
 					last_processed_frame = apply_blur(
 						frame,
