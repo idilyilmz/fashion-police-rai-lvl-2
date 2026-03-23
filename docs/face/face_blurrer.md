@@ -10,10 +10,10 @@ Current behavior fills each face rectangle with black. (The file name still says
 
 ## File Location
 
-- Entry point: `src/face_blur/file_processor.py`
-- Censor module: `src/face_blur/face_blurrer.py`
-- Helper module: `src/face_blur/face_recognizer.py`
-- Output folder: `face_blur_test_images/`
+- Entry point: `src/backend/face_blur/file_processor.py`
+- Censor module: `src/backend/face_blur/face_blurrer.py`
+- Helper module: `src/backend/face_blur/face_recognizer.py`
+- Output folder: `tests/samples/face_blur_test_images/`
 
 ## How It Works
 
@@ -37,7 +37,7 @@ Current behavior fills each face rectangle with black. (The file name still says
 Run from the project root:
 
 ```bash
-python src/face_blur/file_processor.py
+python src/backend/face_blur/file_processor.py
 ```
 
 The processor starts immediately because it calls `select_path()` at module level.

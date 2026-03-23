@@ -8,9 +8,9 @@ from PIL import Image
 # make sure project root is on the path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.segmentation.predictor import pre_process, load_model, predict
+from src.model.segmentation.predictor import pre_process, load_model, predict
 
-import src.segmentation.predictor as predictor_module
+import src.model.segmentation.predictor as predictor_module
 
 @pytest.fixture(autouse=True)
 def reset_model():
@@ -23,13 +23,13 @@ def reset_model():
 
 CONFIG = {
     "inference": { 
-        "checkpoint": "checkpoints/segmentation/best_model.pth",
+        "checkpoint": "checkpoints/segmentation_model/best_model_20260316_183413.pth",
         "input_size": [512, 512],
         "normalize_mean": [0.485, 0.456, 0.406],
         "normalize_std":  [0.229, 0.224, 0.225],
     },
     "model": {
-        "num_classes": 9  # add this
+        "num_classes": 9
     }
 }
 
