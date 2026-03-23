@@ -104,22 +104,6 @@ def test_verify_no_faces_recognized(model, folder_path: Path | None = None) -> d
 	if folder_path is None:
 		folder_path = Path(__file__).resolve().parents[3] / "face_blur_test_images"
 	
-	results = {}
-	for image_path in folder_path.glob("*.jpg"): # or whatever format
-		img = cv2.imread(str(image_path))
-		if img is None: continue
-		img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-		
-		h, w, _ = img.shape
-		model.setInputSize((w, h))
-		_, faces = model.detect(cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
-		
-		scores = [float(f[-1]) for f in faces] if faces is not None else []
-		passed = not any(s >= FACE_VERIFICATION_THRESHOLD for s in scores)
-		results[image_path.name] = (passed, scores)
-		
-	return results
-
 	image_extensions = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 	results: dict[str, tuple[bool, list[float]]] = {}
 
@@ -129,16 +113,25 @@ def test_verify_no_faces_recognized(model, folder_path: Path | None = None) -> d
 		if image_path.stem.endswith("_detected_boxes"):
 			continue
 
-		image = np.array(Image.open(image_path).convert("RGB"))
-		_, face_areas, face_scores = detect_face_area_and_landmarks(
-			model,
-			image,
-			min_confidence=FACE_VERIFICATION_THRESHOLD,
-		)
-		has_no_faces = len(face_areas) == 0
-		results[image_path.name] = (has_no_faces, face_scores)
+		image = cv2.imread(str(image_path))
+		if image is None: 
+			continue
+		image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+		
+		h, w, _ = image.shape
+		model.setInputSize((w, h))
+		# YuNet requires BGR input
+		_, faces = model.detect(cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+		
+		face_scores = [float(f[-1]) for f in faces] if faces is not None else []
+		
+		# For this specific test, we check if NO faces are recognized above the threshold
+		# (as per the function name `test_verify_no_faces_recognized`)
+		passed = not any(s >= FACE_VERIFICATION_THRESHOLD for s in face_scores)
+		results[image_path.name] = (passed, face_scores)
 
-		if not has_no_faces:
+		if not passed and faces is not None:
+			face_areas = [[int(f[0]), int(f[1]), int(f[0]+f[2]), int(f[1]+f[3])] for f in faces]
 			boxed_output_path = image_path.with_name(f"{image_path.stem}_detected_boxes{image_path.suffix}")
 			save_face_boxes_image(image, face_areas, boxed_output_path)
 
@@ -146,8 +139,24 @@ def test_verify_no_faces_recognized(model, folder_path: Path | None = None) -> d
 
 
 if __name__ == "__main__":
+	# Usage
 	model = get_face_analyzer()
 	verification_results = test_verify_no_faces_recognized(model)
+	
+	success_count = 0
+	total_files = len(verification_results)
+	
+	for image_name, (has_no_faces, scores) in verification_results.items():
+		status = "PASS" if has_no_faces else "FAIL"
+		if has_no_faces: success_count += 1
+		
+		if scores:
+			scores_str = ", ".join(f"{s:.3f}" for s in scores)
+			print(f"[{status}] {image_name} - Detections: {scores_str}")
+		else:
+			print(f"[{status}] {image_name} - No detections")
+			
+	print(f"\nFinal Result: {success_count}/{total_files} passed.")
 	for image_name, (has_no_faces, scores) in verification_results.items():
 		status = "PASS" if has_no_faces else "FAIL"
 		if scores:
