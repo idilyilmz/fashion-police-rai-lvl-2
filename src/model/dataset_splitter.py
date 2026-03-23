@@ -42,10 +42,22 @@ def generate_split(
     val_ratio: float,
     test_ratio: float,
 ) -> Tuple[List[str], List[str], List[str]]:
-    """Generate reproducible train/val/test split with fixed seed."""
+    """
+    Generate reproducible train/val/test split with fixed seed.
+
+    Items are shuffled once with a fixed seed, then sliced by ratio.
+    Any remainder from rounding goes to test, keeps train/val/counts predictable.
+
+    Source leakage: Current dataset has 1000 independent photos with no repeated subjects, so random split is appropriate. 
+    When self-collected data is introduced, switch to a group-based split using filenames like {person_id}_{shot}.png so all images of the same person stay in the same split.
+    """
 
     if not np.isclose(train_ratio + val_ratio + test_ratio, 1.0):
         raise ValueError("Ratios must sum to 1.0")
+
+    # Guard: catch empty or missing dataset early
+    if not image_files:
+        raise ValueError("No image files provided for splitting.")
 
     random.seed(seed)  # Ensure reproducible shuffle across runs
 
@@ -69,14 +81,23 @@ def save_split_files(
     train_files: List[str],
     val_files: List[str],
     test_files: List[str],
-) -> None:
+) -> Path:
+
+    """
+    Save split filenames to train/val/test .txt files.
+    Returns the splits directory path so callers can use it (e.g. for plots).
+    """
 
     splits_dir = raw_root / "splits"
     splits_dir.mkdir(exist_ok=True)
 
-    (splits_dir / "train.txt").write_text("\n".join(train_files))
-    (splits_dir / "val.txt").write_text("\n".join(val_files))
-    (splits_dir / "test.txt").write_text("\n".join(test_files))
+    # Trailing newline follows unix convention and avoids issues with
+    # some dataset loaders that read line-by-line
+    (splits_dir / "train.txt").write_text("\n".join(train_files) + "\n")
+    (splits_dir / "val.txt").write_text("\n".join(val_files) + "\n")
+    (splits_dir / "test.txt").write_text("\n".join(test_files) + "\n")
+
+    return splits_dir
 
 def mask_path_from_image(masks_dir: Path, image_filename: str) -> Path:
     """
@@ -182,9 +203,9 @@ def main() -> None:
     print(f"Val:   {len(val_files)}")
     print(f"Test:  {len(test_files)}")
 
-    save_split_files(raw_root, train_files, val_files, test_files)
+    splits_dir = save_split_files(raw_root, train_files, val_files, test_files)
 
-    print("Split files saved to:", raw_root / "splits")
+    print("Split files saved to:", splits_dir)
 
     train_pixels = compute_pixel_distribution_9_classes(masks_dir, train_files)
     val_pixels = compute_pixel_distribution_9_classes(masks_dir, val_files)
@@ -194,22 +215,23 @@ def main() -> None:
     print_pixel_distribution(val_pixels, "Validation")
     print_pixel_distribution(test_pixels, "Test")
 
+    # save plots alongside split files for consistency and easy access
     plot_pixel_distribution(
-    train_pixels,
-    "Train Pixel Distribution",
-    "train_pixel_distribution.png"
+        train_pixels,
+        "Train Pixel Distribution",
+        str(splits_dir / "train_pixel_distribution.png"),
     )
 
     plot_pixel_distribution(
         val_pixels,
         "Validation Pixel Distribution",
-        "val_pixel_distribution.png"
+        str(splits_dir / "val_pixel_distribution.png"),
     )
 
     plot_pixel_distribution(
         test_pixels,
         "Test Pixel Distribution",
-        "test_pixel_distribution.png"
+        str(splits_dir / "test_pixel_distribution.png"),
     )
 
 
