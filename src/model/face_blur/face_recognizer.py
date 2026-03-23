@@ -81,7 +81,7 @@ def save_face_boxes_image(image: np.ndarray, face_areas: list[tuple[int, int, in
 
 def test_verify_no_faces_recognized(folder_path: Path | None = None) -> dict[str, tuple[bool, list[float]]]:
 	if folder_path is None:
-		folder_path = Path(__file__).resolve().parents[2] / "face_blur_test_images"
+		folder_path = Path(__file__).resolve().parents[3] / "face_blur_test_images"
 
 	image_extensions = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 	results: dict[str, tuple[bool, list[float]]] = {}
@@ -107,11 +107,12 @@ def test_verify_no_faces_recognized(folder_path: Path | None = None) -> dict[str
 	return results
 
 
-verification_results = test_verify_no_faces_recognized()
-for image_name, (has_no_faces, scores) in verification_results.items():
-	status = "PASS" if has_no_faces else "FAIL"
-	if scores:
-		scores_str = ", ".join(f"{s:.3f}" for s in scores)
-		print(f"{status}: {image_name} (confidence: {scores_str})")
-	else:
-		print(f"{status}: {image_name}")
+if __name__ == "__main__":
+	verification_results = test_verify_no_faces_recognized()
+	for image_name, (has_no_faces, scores) in verification_results.items():
+		status = "PASS" if has_no_faces else "FAIL"
+		if scores:
+			scores_str = ", ".join(f"{s:.3f}" for s in scores)
+			print(f"{status}: {image_name} (confidence: {scores_str})")
+		else:
+			print(f"{status}: {image_name}")

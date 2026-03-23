@@ -54,8 +54,9 @@ def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 
 
 def process_image(path: Path):
-	image = np.array(Image.open(path).convert("RGB"))
-	blur_face(path, image)
+	rgb_image = np.array(Image.open(path).convert("RGB"))
+	bgr_image = cv2.cvtColor(rgb_image, cv2.COLOR_RGB2BGR)
+	blur_face(path, bgr_image, True)
 
 
 def process_video(path: Path):
@@ -74,10 +75,9 @@ def process_video(path: Path):
 		if not success:
 			break
 
-		frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 		frame_path = path.with_name(f"{path.stem}_sec_{second:0{FRAME_INDEX_PADDING}d}{path.suffix}")
 		print(f"Processing {frame_path.name}: {second}/{video_duration_seconds} seconds")
-		blur_face(frame_path, frame)
+		blur_face(frame_path, frame, True)
 		second += VIDEO_FRAME_SAMPLE_STEP_SECONDS
 
 	video.release()
