@@ -88,6 +88,11 @@ img_0001.png  →  seg_0001.png
 ```
 The script extracts the numeric suffix from the image filename and looks up the corresponding mask with the `seg_` prefix.
 
+### Source leakage
+
+The current dataset contains independent photos of unique individuals, no source-grouping is needed. When self-collected data is introduced, name files as `{person_id}_{shot}.png` (e.g. `person001_02.png`) and switch
+`generate_split()` to split on person IDs instead of individual filenames.
+
 ## Error Handling
 The script raises early with a clear message for common issues:
 
