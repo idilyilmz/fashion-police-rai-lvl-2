@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-FACE_DETECTION_THRESHOLD = 0.3
+FACE_DETECTION_THRESHOLD = 0.5
 FACE_VERIFICATION_THRESHOLD = 0.65
 
 @lru_cache(maxsize=1)
