@@ -44,7 +44,12 @@ def generate_split(
 ) -> Tuple[List[str], List[str], List[str]]:
     """
     Generate reproducible train/val/test split with fixed seed.
-    Items are shuffled once and then sliced according to ratios. Ratios must sum to 1.0.
+
+    Items are shuffled once with a fixed seed, then sliced by ratio.
+    Any remainder from rounding goes to test, keeps train/val/counts predictable.
+
+    Source leakage: Current dataset has 1000 independent photos with no repeated subjects, so random split is appropriate. 
+    When self-collected data is introduced, switch to a group-based split using filenames like {person_id}_{shot}.png so all images of the same person stay in the same split.
     """
 
     if not np.isclose(train_ratio + val_ratio + test_ratio, 1.0):
