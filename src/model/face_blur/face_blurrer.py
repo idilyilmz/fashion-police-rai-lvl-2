@@ -84,10 +84,12 @@ class WebcamStream:
 				if now >= next_process_time or last_processed_frame is None:
 					face_areas = get_face_areas(self.model, frame)
 					
+					current_time_str = time.strftime("%d-%m-%Y - %H;%M;%S")
+					
 					last_processed_frame = apply_blur(
 						frame,
 						face_areas,
-						Path(f"Live_Video_{int(now)}"),
+						Path(f"Live_Video_{current_time_str}"),
 						save_frame_to_disk=True,  # Save the frame to disk
 					)
 					
