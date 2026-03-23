@@ -14,9 +14,14 @@ from insightface.app import FaceAnalysis
 from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer
 
 def get_face_areas(model: FaceAnalysis, np_image) -> list:
-	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
+	# Downscale image by 50% before sending it to the heavy AI model for faster inference
+	small_frame = cv2.resize(np_image, (0, 0), fx=0.5, fy=0.5)
+	rgb_image = cv2.cvtColor(small_frame, cv2.COLOR_BGR2RGB)
 	_, face_areas, _ = detect_face_area_and_landmarks(model, rgb_image)
-	return face_areas
+	
+	# Scale the bounding boxes back up by 2x so they match the original image size
+	scaled_areas = [(int(l*2), int(t*2), int(r*2), int(b*2)) for l, t, r, b in face_areas]
+	return scaled_areas
 
 def apply_blur(np_image, face_areas: list, file_path: Path, save_frame_to_disk: bool = True):
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
@@ -50,6 +55,9 @@ class WebcamStream:
 		self.capture = cv2.VideoCapture(self.camera_source)
 		if not self.capture.isOpened():
 			raise SystemExit("Unable to open camera source.")
+			
+		self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+		self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 			
 		fps = self.capture.get(cv2.CAP_PROP_FPS)
 		self._fps = fps if fps and fps > 0 else 30.0
