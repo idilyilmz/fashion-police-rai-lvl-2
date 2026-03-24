@@ -4,6 +4,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from PIL import Image
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -32,7 +34,32 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional device, for example cpu or cuda:0",
     )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("outputs/person_crops"),
+        help="Directory where person crops are written (default: outputs/person_crops)",
+    )
     return parser.parse_args()
+
+
+def save_person_crops(samples: list, image_path: Path, output_dir: Path) -> list[Path]:
+    """Save each detected person crop as an individual image file."""
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    saved_paths: list[Path] = []
+
+    for idx, sample in enumerate(samples, start=1):
+        crop = sample.cropped_image
+        if crop.size == 0:
+            continue
+
+        x1, y1, x2, y2 = sample.bounding_box
+        output_path = output_dir / f"{image_path.stem}_person_{idx:03d}_{x1}_{y1}_{x2}_{y2}.png"
+        Image.fromarray(crop).save(output_path)
+        saved_paths.append(output_path)
+
+    return saved_paths
 
 
 def main() -> int:
@@ -56,6 +83,11 @@ def main() -> int:
         print(
             f"[{idx}] bbox={sample.bounding_box} tracking_id={sample.tracking_id} crop_shape=({h}, {w})"
         )
+
+    saved_paths = save_person_crops(samples, args.image, args.output_dir)
+    print(f"Saved crops: {len(saved_paths)} -> {args.output_dir}")
+    for saved_path in saved_paths:
+        print(f"- {saved_path}")
 
     return 0
 
