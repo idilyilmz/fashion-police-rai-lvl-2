@@ -10,11 +10,15 @@ from typing import Optional, Union
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-from face_recognizer import detect_face_area_and_landmarks
+from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer
 
-def blur_face(file_path: Path, np_image, save_frame_to_disk: bool = True):
+def get_face_areas(model, np_image) -> list:
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
-	_, face_areas, _ = detect_face_area_and_landmarks(rgb_image)
+	_, face_areas, _ = detect_face_area_and_landmarks(model, rgb_image)
+	return face_areas
+
+def apply_blur(np_image, face_areas: list, file_path: Path, save_frame_to_disk: bool = True):
+	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
 	image = Image.fromarray(rgb_image)
 	image_censor = ImageDraw.Draw(image)
 
@@ -37,6 +41,8 @@ class WebcamStream:
 		self.capture = None
 		self._writer = None
 		self._fps: float = 30.0
+		self._processed_frames_per_second = 50
+		self.model = get_face_analyzer()
 
 	def start_stream(self, max_seconds: Optional[float] = None):
 		"""Open the camera and start reading frames in a loop.""" 
@@ -44,35 +50,49 @@ class WebcamStream:
 		if not self.capture.isOpened():
 			raise SystemExit("Unable to open camera source.")
 			
+		self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+		self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+			
 		fps = self.capture.get(cv2.CAP_PROP_FPS)
 		self._fps = fps if fps and fps > 0 else 30.0
 					
 		start_time = time.monotonic()
-		next_save_time = start_time
+		next_process_time = start_time
+		last_processed_frame = None
+		
 		try:
 			while True:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
 					print(f"Reached {max_seconds:.1f}s. Stopping.")
 					break
 				
+				# Continually read frames from the buffer so it doesn't get stale
 				ret, frame = self.capture.read()
 				if not ret:
 					print("Failed to grab frame.")
 					break
 
 				now = time.monotonic()
-				should_save = now >= next_save_time
-				blurred_frame = blur_face(
-					Path(f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"),
-					frame,
-					save_frame_to_disk=should_save,
-				)
-				cv2.imshow("Face Blur Preview", blurred_frame)
+				
+				# Only process and update the visual N times per second
+				if now >= next_process_time or last_processed_frame is None:
+					face_areas = get_face_areas(self.model, frame)
+					
+					current_time_str = time.strftime("%d-%m-%Y - %H;%M;%S")
+					
+					last_processed_frame = apply_blur(
+						frame,
+						face_areas,
+						Path(f"Live_Video_{current_time_str}"),
+						save_frame_to_disk=True,  # Save the frame to disk
+					)
+					
+					next_process_time = now + (1.0 / self._processed_frames_per_second)
 
-				if should_save:
-					next_save_time = now + 1.0
+				# Always show the static, safely blurred image from the last successful check
+				cv2.imshow("Face Blur Preview", last_processed_frame)
 
-				if cv2.waitKey(1) & 0xFF == ord("q"):
+				if cv2.waitKey(30) & 0xFF == ord("q"):
 					break
 				
 		except KeyboardInterrupt:
@@ -90,8 +110,8 @@ class WebcamStream:
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Live face blur for webcam/stream input.")
-	parser.add_argument("--source", default="0")
-	parser.add_argument("--max-seconds", type=float, default=None)
+	parser.add_argument("--source", default="0", help="Camera source index or path.")
+	parser.add_argument("--max-seconds", type=float, default=None, help="Stop after N seconds.")
 	args = parser.parse_args()
 	
 	source = int(args.source) if args.source.isdigit() else args.source
