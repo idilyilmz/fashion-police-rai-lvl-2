@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import csv
 import argparse
+from datetime import datetime
 from typing import List
 
 
@@ -63,22 +64,25 @@ def compute_summary(image_files: List[Path], crop_files: List[Path]) -> dict:
 
     return {
         "total_images": len(image_files),
-        "matched_images": matched_images,
+        "processed_images": matched_images,
         "failed_images": failed_images,
-        "total_crops": len(crop_files),
-        "errors": errors,
+        "faces_detected": len(crop_files),
+        "total_segments": len(crop_files),  # Assuming segments = crops
+        "error_count": len(errors),
+        "errors": errors,  # Keep for detailed output if needed
     }
 
 
-OUTPUT_DIR = "reports"
+OUTPUT_DIR = "reports/dataset_summary"
 
 
 def export_dataset_summary(summary: dict, output_dir: str = OUTPUT_DIR) -> None:
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    json_path = out_dir / "dataset_summary.json"
-    csv_path = out_dir / "dataset_summary.csv"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    json_path = out_dir / f"dataset_summary_{timestamp}.json"
+    csv_path = out_dir / f"dataset_summary_{timestamp}.csv"
 
     with json_path.open("w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2, ensure_ascii=False)
@@ -87,10 +91,11 @@ def export_dataset_summary(summary: dict, output_dir: str = OUTPUT_DIR) -> None:
         writer = csv.writer(f)
         writer.writerow(["metric", "value"])
         writer.writerow(["total_images", summary["total_images"]])
-        writer.writerow(["matched_images", summary["matched_images"]])
+        writer.writerow(["processed_images", summary["processed_images"]])
         writer.writerow(["failed_images", summary["failed_images"]])
-        writer.writerow(["total_crops", summary["total_crops"]])
-        writer.writerow(["error_count", len(summary["errors"])])
+        writer.writerow(["faces_detected", summary["faces_detected"]])
+        writer.writerow(["total_segments", summary["total_segments"]])
+        writer.writerow(["error_count", summary["error_count"]])
 
 
 def main() -> None:
@@ -107,14 +112,15 @@ def main() -> None:
     export_dataset_summary(summary)
 
     # Compact terminal output and no variable output path print
-    print("Dataset summary generated (fixed folder: reports)")
+    print("Dataset summary generated in fixed folder: reports/dataset_summary")
     print(f"  total_images: {summary['total_images']}")
-    print(f"  matched_images: {summary['matched_images']}")
+    print(f"  processed_images: {summary['processed_images']}")
     print(f"  failed_images: {summary['failed_images']}")
-    print(f"  total_crops: {summary['total_crops']}")
-    print(f"  errors: {len(summary['errors'])}")
+    print(f"  faces_detected: {summary['faces_detected']}")
+    print(f"  total_segments: {summary['total_segments']}")
+    print(f"  error_count: {summary['error_count']}")
 
-    if summary['errors']:
+    if summary['error_count'] > 0:
         print("Missing crops for images:")
         for item in summary['errors']:
             print(f" - {item}")
