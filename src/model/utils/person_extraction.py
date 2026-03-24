@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
+from PIL import Image
 
 BoundingBox = tuple[int, int, int, int]
 
@@ -23,6 +26,20 @@ class PersonSample:
     bounding_box: BoundingBox
     tracking_id: int | None = None
     metadata: dict[str, Any] | None = None
+
+
+@lru_cache(maxsize=2)
+def _get_yolo_model(model_name: str):
+    """Load and cache a YOLO model by name/path."""
+
+    try:
+        from ultralytics import YOLO  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise ImportError(
+            "YOLO integration requires ultralytics. Install it with: pip install ultralytics"
+        ) from exc
+
+    return YOLO(model_name)
 
 
 def _parse_detection(detection: Any) -> tuple[BoundingBox, int | None]:
@@ -59,6 +76,60 @@ def _clip_bbox_to_frame(bbox: BoundingBox, frame_shape: tuple[int, ...]) -> Boun
     y2 = max(0, min(y2, height))
 
     return x1, y1, x2, y2
+
+
+def detect_people_with_yolo(
+    frame: np.ndarray,
+    model_name: str = "yolo11n.pt",
+    confidence: float = 0.25,
+    device: str | None = None,
+) -> list[dict[str, Any]]:
+    """Run YOLO person detection on a frame.
+
+    Args:
+        frame: Input frame as RGB numpy array.
+        model_name: YOLO model name or path (for example "yolo11n.pt").
+        confidence: Confidence threshold for detections.
+        device: Optional device override (for example "cpu" or "cuda:0").
+
+    Returns:
+        A list of detection dictionaries with keys:
+        - "bbox": (x1, y1, x2, y2)
+        - "tracking_id": optional integer id (None when unavailable)
+    """
+
+    model = _get_yolo_model(model_name)
+    predictions = model.predict(
+        source=frame,
+        conf=confidence,
+        classes=[0],  # COCO class 0 = person
+        device=device,
+        verbose=False,
+    )
+
+    if not predictions:
+        return []
+
+    result = predictions[0]
+    if result.boxes is None or result.boxes.xyxy is None:
+        return []
+
+    xyxy = result.boxes.xyxy.detach().cpu().numpy().astype(int)
+    tracking_ids = None
+    if getattr(result.boxes, "id", None) is not None:
+        tracking_ids = result.boxes.id.detach().cpu().numpy().astype(int)
+
+    detections: list[dict[str, Any]] = []
+    for idx, (x1, y1, x2, y2) in enumerate(xyxy):
+        tracking_id = int(tracking_ids[idx]) if tracking_ids is not None else None
+        detections.append(
+            {
+                "bbox": (int(x1), int(y1), int(x2), int(y2)),
+                "tracking_id": tracking_id,
+            }
+        )
+
+    return detections
 
 
 def extract_person_samples(
@@ -98,3 +169,63 @@ def extract_person_samples(
         )
 
     return samples
+
+
+def extract_person_samples_with_yolo(
+    frame: np.ndarray,
+    metadata: dict[str, Any] | None = None,
+    model_name: str = "yolo11n.pt",
+    confidence: float = 0.25,
+    device: str | None = None,
+) -> list[PersonSample]:
+    """Detect persons with YOLO and return person samples.
+
+    Args:
+        frame: Input image/frame as a numpy array.
+        metadata: Optional metadata dictionary copied into each produced sample.
+        model_name: YOLO model name or local checkpoint path.
+        confidence: Confidence threshold for person detections.
+        device: Optional device override (for example "cpu" or "cuda:0").
+
+    Returns:
+        A list of PersonSample objects for detected people.
+    """
+
+    detections = detect_people_with_yolo(
+        frame=frame,
+        model_name=model_name,
+        confidence=confidence,
+        device=device,
+    )
+    return extract_person_samples(frame=frame, detections=detections, metadata=metadata)
+
+
+def extract_person_samples_from_image_path(
+    image_path: str | Path,
+    metadata: dict[str, Any] | None = None,
+    model_name: str = "yolo11n.pt",
+    confidence: float = 0.25,
+    device: str | None = None,
+) -> list[PersonSample]:
+    """Load an image from disk and extract person samples with YOLO.
+
+    Args:
+        image_path: Path to the input image.
+        metadata: Optional metadata dictionary copied into each produced sample.
+        model_name: YOLO model name or local checkpoint path.
+        confidence: Confidence threshold for person detections.
+        device: Optional device override (for example "cpu" or "cuda:0").
+
+    Returns:
+        A list of PersonSample objects for detected people in the image.
+    """
+
+    image = Image.open(image_path).convert("RGB")
+    frame = np.asarray(image)
+    return extract_person_samples_with_yolo(
+        frame=frame,
+        metadata=metadata,
+        model_name=model_name,
+        confidence=confidence,
+        device=device,
+    )
