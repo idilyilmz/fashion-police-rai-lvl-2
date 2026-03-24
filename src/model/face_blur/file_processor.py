@@ -6,7 +6,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from face_blurrer import blur_face
+from face_blurrer import apply_blur, get_face_areas
+from face_recognizer import get_face_analyzer
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
@@ -15,6 +16,13 @@ VIDEO_FRAME_SAMPLE_STEP_SECONDS = 1
 VIDEO_START_SECOND = 0
 FRAME_INDEX_PADDING = 4
 FOLDER_ITERATION_START = 1
+
+MODEL = None
+def get_model():
+	global MODEL
+	if MODEL is None:
+		MODEL = get_face_analyzer()
+	return MODEL
 
 def select_path() -> Path:
 	root = Tk()
@@ -54,8 +62,10 @@ def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 
 
 def process_image(path: Path):
-	image = np.array(Image.open(path).convert("RGB"))
-	blur_face(path, image)
+	rgb_image = np.array(Image.open(path).convert("RGB"))
+	bgr_image = cv2.cvtColor(rgb_image, cv2.COLOR_RGB2BGR)
+	face_areas = get_face_areas(get_model(), bgr_image)
+	apply_blur(bgr_image, face_areas, path, True)
 
 
 def process_video(path: Path):
@@ -74,10 +84,10 @@ def process_video(path: Path):
 		if not success:
 			break
 
-		frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 		frame_path = path.with_name(f"{path.stem}_sec_{second:0{FRAME_INDEX_PADDING}d}{path.suffix}")
 		print(f"Processing {frame_path.name}: {second}/{video_duration_seconds} seconds")
-		blur_face(frame_path, frame)
+		face_areas = get_face_areas(get_model(), frame)
+		apply_blur(frame, face_areas, frame_path, True)
 		second += VIDEO_FRAME_SAMPLE_STEP_SECONDS
 
 	video.release()

@@ -60,7 +60,7 @@ uv run hf auth whoami
 ------------------------------------------------------------------------
 
 ## 3. Download the model
-run this code or run the download.py file
+run this code or run the download_model.py file
 fill in the specific model you would like at FILENAME
 ``` python
 from pathlib import Path
@@ -87,7 +87,7 @@ print(f"Model downloaded to: {target_path}")
 Run:
 
 ``` bash
-uv run python download_model.py
+uv run python src/backend/segmentation/download_model.py
 ```
 
 ------------------------------------------------------------------------
