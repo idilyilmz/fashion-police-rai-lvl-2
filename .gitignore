@@ -5,6 +5,10 @@
 **/__pycache__/
 *.pyc
 
+# python package metadata
+*.egg-info/
+
+# test images
 /face_blur_test_images/**.png
 /face_blur_test_images/**.jpg
 /face_blur_test_images/**.jpeg
