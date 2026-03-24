@@ -23,7 +23,6 @@ def find_images(directory: str) -> List[Path]:
 
 def _base_crop_name(crop_stem: str) -> str:
     """Infer original image stem from crop naming patterns."""
-    # common pattern: <image_stem>_face_<n>
     if crop_stem.endswith("_face_0") or crop_stem.endswith("_face_1"):
         return crop_stem.rsplit("_face_", 1)[0]
     if "_face_" in crop_stem:
@@ -36,20 +35,20 @@ def compute_summary(image_files: List[Path], crop_files: List[Path]) -> dict:
     image_names = {img.stem for img in image_files}
     crop_stems = {crop.stem for crop in crop_files}
 
-    # First try direct mapping by prefix matching (dataset pipeline naming style)
+    # First attempt direct mapping by prefix matching (common naming style)
     matched_images = 0
     for image_name in image_names:
         if any(crop_stem.startswith(image_name) for crop_stem in crop_stems):
             matched_images += 1
 
-    # If no direct matches, try normalized crop base name mapping
+    # If no direct matches, attempt to match via normalized base crop name
     if matched_images == 0 and crop_files:
         crop_bases = {_base_crop_name(crop_stem) for crop_stem in crop_stems}
         matched_images = sum(1 for image_name in image_names if image_name in crop_bases)
 
     failed_images = len(image_files) - matched_images
 
-    # In case of 0 matches with a non-empty crop folder, we make errors advisory
+    # If the crop folder is not empty but no mapping occurs, show helper messages
     if matched_images == 0 and crop_files:
         errors = [
             f"No crop mapping for image (check naming): {img}"
@@ -62,14 +61,15 @@ def compute_summary(image_files: List[Path], crop_files: List[Path]) -> dict:
             if not any(crop_stem.startswith(img.stem) for crop_stem in crop_stems)
         ]
 
+    # Return key metrics in the desired format
     return {
         "total_images": len(image_files),
         "processed_images": matched_images,
         "failed_images": failed_images,
         "faces_detected": len(crop_files),
-        "total_segments": len(crop_files),  # Assuming segments = crops
+        "total_segments": len(crop_files),  # Assuming segments = crops for now
         "error_count": len(errors),
-        "errors": errors,  # Keep for detailed output if needed
+        "errors": errors,
     }
 
 
