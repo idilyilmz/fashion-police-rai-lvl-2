@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
+from datetime import datetime, timezone
 
 import numpy as np
 from PIL import Image
@@ -229,3 +232,91 @@ def extract_person_samples_from_image_path(
         confidence=confidence,
         device=device,
     )
+
+
+def _build_sample_id(
+    image_stem: str,
+    index: int,
+    bounding_box: BoundingBox,
+    tracking_id: int | None,
+    source: str,
+) -> str:
+    """Build a deterministic sample id for reproducible dataset generation."""
+
+    payload = f"{image_stem}|{index}|{bounding_box}|{tracking_id}|{source}"
+    return hashlib.sha1(payload.encode("utf-8")).hexdigest()
+
+
+def persist_person_samples(
+    samples: list[PersonSample],
+    output_dir: str | Path,
+    image_stem: str,
+    default_source: str,
+    metadata_path: str | Path | None = None,
+    default_timestamp: str | None = None,
+) -> tuple[list[dict[str, Any]], Path]:
+    """Save person crops and write metadata records to a JSONL file.
+
+    Args:
+        samples: Person samples that should be saved.
+        output_dir: Directory where crop images are written.
+        image_stem: Stem of the source image used in output naming.
+        default_source: Fallback source value for metadata records.
+        metadata_path: Optional custom JSONL metadata file path.
+        default_timestamp: Optional fallback timestamp in ISO-8601 format.
+
+    Returns:
+        A tuple with:
+        - list of metadata records for saved crops
+        - resolved metadata JSONL file path
+    """
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    if metadata_path is None:
+        metadata_file = output_dir / "metadata.jsonl"
+    else:
+        metadata_file = Path(metadata_path)
+        metadata_file.parent.mkdir(parents=True, exist_ok=True)
+
+    if default_timestamp is None:
+        default_timestamp = datetime.now(timezone.utc).isoformat()
+
+    records: list[dict[str, Any]] = []
+
+    for idx, sample in enumerate(samples, start=1):
+        crop = sample.cropped_image
+        if crop.size == 0:
+            continue
+
+        source = str((sample.metadata or {}).get("source", default_source))
+        timestamp = str((sample.metadata or {}).get("timestamp", default_timestamp))
+        sample_id = _build_sample_id(
+            image_stem=image_stem,
+            index=idx,
+            bounding_box=sample.bounding_box,
+            tracking_id=sample.tracking_id,
+            source=source,
+        )
+
+        crop_filename = f"{image_stem}_person_{idx:03d}_{sample_id[:12]}.png"
+        crop_path = output_dir / crop_filename
+        Image.fromarray(crop).save(crop_path)
+
+        record = {
+            "sample_id": sample_id,
+            "sample_path": str(crop_path.as_posix()),
+            "timestamp": timestamp,
+            "source": source,
+            "tracking_id": sample.tracking_id,
+            "bbox": list(sample.bounding_box),
+        }
+        records.append(record)
+
+    if records:
+        with metadata_file.open("a", encoding="utf-8") as f:
+            for record in records:
+                f.write(json.dumps(record, ensure_ascii=True) + "\n")
+
+    return records, metadata_file

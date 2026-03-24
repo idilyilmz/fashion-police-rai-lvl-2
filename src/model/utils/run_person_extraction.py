@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
-
-from PIL import Image
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.model.utils.person_extraction import extract_person_samples_from_image_path
+from src.model.utils.person_extraction import (
+    extract_person_samples_from_image_path,
+    persist_person_samples,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -40,26 +42,13 @@ def parse_args() -> argparse.Namespace:
         default=Path("outputs/person_crops"),
         help="Directory where person crops are written (default: outputs/person_crops)",
     )
+    parser.add_argument(
+        "--metadata-file",
+        type=Path,
+        default=None,
+        help="Optional JSONL path for metadata records (default: <output-dir>/metadata.jsonl)",
+    )
     return parser.parse_args()
-
-
-def save_person_crops(samples: list, image_path: Path, output_dir: Path) -> list[Path]:
-    """Save each detected person crop as an individual image file."""
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    saved_paths: list[Path] = []
-
-    for idx, sample in enumerate(samples, start=1):
-        crop = sample.cropped_image
-        if crop.size == 0:
-            continue
-
-        x1, y1, x2, y2 = sample.bounding_box
-        output_path = output_dir / f"{image_path.stem}_person_{idx:03d}_{x1}_{y1}_{x2}_{y2}.png"
-        Image.fromarray(crop).save(output_path)
-        saved_paths.append(output_path)
-
-    return saved_paths
 
 
 def main() -> int:
@@ -69,9 +58,15 @@ def main() -> int:
         print(f"Image not found: {args.image}")
         return 1
 
+    timestamp = datetime.now(timezone.utc).isoformat()
+
     samples = extract_person_samples_from_image_path(
         image_path=args.image,
-        metadata={"source": "cli", "image_path": str(args.image)},
+        metadata={
+            "source": "cli",
+            "image_path": str(args.image),
+            "timestamp": timestamp,
+        },
         model_name=args.model,
         confidence=args.conf,
         device=args.device,
@@ -84,10 +79,19 @@ def main() -> int:
             f"[{idx}] bbox={sample.bounding_box} tracking_id={sample.tracking_id} crop_shape=({h}, {w})"
         )
 
-    saved_paths = save_person_crops(samples, args.image, args.output_dir)
-    print(f"Saved crops: {len(saved_paths)} -> {args.output_dir}")
-    for saved_path in saved_paths:
-        print(f"- {saved_path}")
+    records, metadata_file = persist_person_samples(
+        samples=samples,
+        output_dir=args.output_dir,
+        image_stem=args.image.stem,
+        default_source="cli",
+        metadata_path=args.metadata_file,
+        default_timestamp=timestamp,
+    )
+
+    print(f"Saved crops: {len(records)} -> {args.output_dir}")
+    print(f"Metadata file: {metadata_file}")
+    for record in records:
+        print(f"- {record['sample_id']} | {record['sample_path']}")
 
     return 0
 
