@@ -15,3 +15,5 @@ Stappen om in te loggen:
 3. ...
 
 ## Pi gebruiken op school netwerk
+
+De Pi is momenteel verbonden met een mobiele hotspot. Dit is hoe wij de komende tijd verbinden en developen met de Pi.
