@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 from PIL import Image
+from src.model.utils.bbox_validation import compute_iou, is_valid_single_person
 
 BoundingBox = tuple[int, int, int, int]
 
@@ -180,6 +181,7 @@ def extract_person_samples_with_yolo(
     model_name: str = "yolo11n.pt",
     confidence: float = 0.25,
     device: str | None = None,
+    overlap_iou_threshold: float = 0.3,
 ) -> list[PersonSample]:
     """Detect persons with YOLO and return person samples.
 
@@ -189,6 +191,8 @@ def extract_person_samples_with_yolo(
         model_name: YOLO model name or local checkpoint path.
         confidence: Confidence threshold for person detections.
         device: Optional device override (for example "cpu" or "cuda:0").
+        overlap_iou_threshold: Maximum allowed IoU overlap with another
+            detection for a crop to be kept.
 
     Returns:
         A list of PersonSample objects for detected people.
@@ -200,7 +204,72 @@ def extract_person_samples_with_yolo(
         confidence=confidence,
         device=device,
     )
-    return extract_person_samples(frame=frame, detections=detections, metadata=metadata)
+
+    filtered_detections, _ = filter_detections_by_overlap(
+        detections=detections,
+        frame_shape=frame.shape,
+        iou_threshold=overlap_iou_threshold,
+    )
+
+    return extract_person_samples(
+        frame=frame,
+        detections=filtered_detections,
+        metadata=metadata,
+    )
+
+
+def filter_detections_by_overlap(
+    detections: list[Any],
+    frame_shape: tuple[int, ...],
+    iou_threshold: float = 0.3,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Filter detections that overlap too much and report overlap diagnostics.
+
+    Args:
+        detections: Raw detections with bbox/tracking_id or direct bbox tuples.
+        frame_shape: Frame shape used to clip boxes to valid image boundaries.
+        iou_threshold: Maximum IoU before a detection is considered crossing.
+
+    Returns:
+        Tuple containing:
+        - filtered detection dicts in {"bbox", "tracking_id"} format
+        - overlap reports for each pair with IoU > 0 containing keys:
+          "pair", "iou", and "crossing"
+    """
+
+    parsed_detections: list[tuple[BoundingBox, int | None]] = []
+    for detection in detections:
+        bbox, tracking_id = _parse_detection(detection)
+        clipped_bbox = _clip_bbox_to_frame(bbox, frame_shape)
+        parsed_detections.append((clipped_bbox, tracking_id))
+
+    all_bboxes = [bbox for bbox, _ in parsed_detections]
+
+    overlap_reports: list[dict[str, Any]] = []
+    for i, bbox_a in enumerate(all_bboxes):
+        for j in range(i + 1, len(all_bboxes)):
+            bbox_b = all_bboxes[j]
+            iou = compute_iou(bbox_a, bbox_b)
+            if iou <= 0:
+                continue
+            overlap_reports.append(
+                {
+                    "pair": (i, j),
+                    "iou": iou,
+                    "crossing": iou > iou_threshold,
+                }
+            )
+
+    filtered_detections: list[dict[str, Any]] = []
+    for bbox, tracking_id in parsed_detections:
+        if is_valid_single_person(
+            bbox=bbox,
+            all_bboxes=all_bboxes,
+            iou_threshold=iou_threshold,
+        ):
+            filtered_detections.append({"bbox": bbox, "tracking_id": tracking_id})
+
+    return filtered_detections, overlap_reports
 
 
 def extract_person_samples_from_image_path(
@@ -209,6 +278,7 @@ def extract_person_samples_from_image_path(
     model_name: str = "yolo11n.pt",
     confidence: float = 0.25,
     device: str | None = None,
+    overlap_iou_threshold: float = 0.3,
 ) -> list[PersonSample]:
     """Load an image from disk and extract person samples with YOLO.
 
@@ -218,6 +288,8 @@ def extract_person_samples_from_image_path(
         model_name: YOLO model name or local checkpoint path.
         confidence: Confidence threshold for person detections.
         device: Optional device override (for example "cpu" or "cuda:0").
+        overlap_iou_threshold: Maximum allowed IoU overlap with another
+            detection for a crop to be kept.
 
     Returns:
         A list of PersonSample objects for detected people in the image.
@@ -231,6 +303,7 @@ def extract_person_samples_from_image_path(
         model_name=model_name,
         confidence=confidence,
         device=device,
+        overlap_iou_threshold=overlap_iou_threshold,
     )
 
 

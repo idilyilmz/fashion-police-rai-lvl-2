@@ -1,0 +1,12 @@
+# Default settings for src/model/utils/run_person_extraction.py
+# Run with: python .\src\model\utils\run_person_extraction.py
+
+image: image.png
+model: yolo11n.pt
+conf: 0.25
+device: cpu
+output_dir: outputs/person_crops
+overlap_iou_threshold: 0.05
+debug_image_path: outputs/debug/my_frame.png
+# metadata_file: outputs/person_crops/metadata.jsonl
+source: config
