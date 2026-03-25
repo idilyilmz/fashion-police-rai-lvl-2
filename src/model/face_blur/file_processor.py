@@ -44,11 +44,7 @@ def select_path() -> Path:
 	else:
 		determine_file_type(selected_path)
 		
-	print("\n--- Running Face Verification ---")
-	verification_results = verify_no_faces_recognized(get_model())
-	for filename, no_faces in verification_results.items():
-		status = "PASSED (No faces)" if no_faces else "FAILED (Faces detected)"
-		print(f"{filename}: {status}")
+	verify_no_faces_recognized(get_model())
 
 	return selected_path
 

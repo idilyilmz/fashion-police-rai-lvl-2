@@ -81,30 +81,39 @@ def detect_face_area_and_landmarks(
 
 	return face_landmarks_list, face_areas, face_scores
 
-def verify_no_faces_recognized(model, folder_path: Path = TEST_IMAGES_DIR) -> dict[str, bool]:
-	results = {}
+def verify_no_faces_recognized(model, folder_path: Path = TEST_IMAGES_DIR) -> None:
 	if not folder_path.exists():
 		print(f"Directory does not exist: {folder_path}")
-		return results
+		return
 
+	print("\n--- Running Face Verification ---")
 	for img_path in folder_path.iterdir():
 		if img_path.suffix.lower() not in ['.png', '.jpg', '.jpeg']:
 			continue
 		
-		image = cv2.imread(str(img_path))
-		if image is None:
+		try:
+			# Use PIL to load the image as cv2.imread sometimes silently fails
+			pil_image = Image.open(str(img_path)).convert("RGB")
+			rgb_image = np.array(pil_image)
+			image = cv2.cvtColor(rgb_image, cv2.COLOR_RGB2BGR)
+		except Exception as e:
+			print(f"Skipping {img_path.name}: Failed to load image ({e})")
 			continue
 		
 		h, w, _ = image.shape
 		model.setInputSize((w, h))
 		
 		_, faces = model.detect(image)
-		if faces is None:
-			results[img_path.name] = True
-		else:
-			results[img_path.name] = not any(face[-1] >= FACE_VERIFICATION_THRESHOLD for face in faces)
+		has_faces = False
+		if faces is not None:
+			has_faces = any(face[-1] >= FACE_VERIFICATION_THRESHOLD for face in faces)
 			
-	return results
+		if has_faces:
+			print(f"FAILED (Faces detected): {img_path.name} - Deleting file.")
+			try:
+				img_path.unlink()
+			except Exception as e:
+				print(f"Could not delete {img_path.name}: {e}")
 
 def save_face_boxes_image(image: np.ndarray, face_areas: list[tuple[int, int, int, int]], output_path: Path) -> None:
 	boxed_image = Image.fromarray(image.copy())
