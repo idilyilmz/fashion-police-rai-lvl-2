@@ -22,11 +22,6 @@ Daardoor kun je experimenten opnieuw uitvoeren en resultaten vergelijken.
 Bij elke crop wordt metadata opgeslagen (bron, tijdstip en bounding box).
 Hiermee kun je altijd terugzien waar een sample vandaan komt en hoe het is gemaakt.
 
-### Voorbereid op uitbreiding
-
-De structuur ondersteunt nu al tracking en video.
-Daardoor hoef je later niets opnieuw op te bouwen.
-
 ## Kort hoe het werkt
 
 - Detecteer personen in een frame  
@@ -39,3 +34,53 @@ Daardoor hoef je later niets opnieuw op te bouwen.
 - Makkelijk uitbreidbaar (append-only)
 - Goed te gebruiken in data pipelines
 - Simpel te verwerken in Python/pandas
+
+## Waarom overlapvalidatie belangrijk is
+
+### Betere datakwaliteit
+
+Meer data is niet altijd beter.  
+Als meerdere personen in één crop zitten, leert het model ruis in plaats van een duidelijk individu.
+
+### Duidelijke labels
+
+Bij meerdere personen is onduidelijk wie het label is.  
+Door alleen single-person crops te gebruiken, blijft de relatie tussen beeld en label logisch.
+
+### Betere prestaties
+
+Schone data zorgt ervoor dat het model beter generaliseert naar nieuwe situaties.
+
+## Waarom configuratie via YAML
+
+### Herhaalbare resultaten
+
+Met een config kun je dezelfde run altijd opnieuw uitvoeren.
+
+### Minder fouten
+
+Je voorkomt typefouten en inconsistenties uit lange command line commands.
+
+### Beter samenwerken
+
+Iedereen gebruikt dezelfde instellingen, wat het gedrag voorspelbaar maakt.
+
+## Waarom debugvisualisatie
+
+### Snel zien wat er gebeurt
+
+Met bounding boxes zie je direct of de filtering klopt.
+
+### Begrijpbare beslissingen
+
+Je ziet waarom iets wordt behouden of afgekeurd (KEEP/REJECT).
+
+## Ontwerpkeuze
+
+### Eerst goede input
+
+Slechte data = slecht model. Daarom eerst de input opschonen.
+
+### Iteratief verbeteren
+
+Begin simpel met duidelijke regels, en verfijn later waar nodig.
