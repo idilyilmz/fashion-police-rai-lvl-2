@@ -5,9 +5,11 @@ from collections import Counter
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageDraw
+import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -19,6 +21,68 @@ from src.model.utils.person_extraction import (
     filter_detections_by_overlap,
     persist_person_samples,
 )
+
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "person_extraction.yaml"
+
+
+def _load_config(config_path: Path) -> dict[str, Any]:
+    """Load extraction settings from a YAML file."""
+
+    if not config_path.exists():
+        raise FileNotFoundError(
+            f"Config not found: {config_path}. Create it or pass --config <path>."
+        )
+
+    with config_path.open("r", encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError("Config file must contain a top-level mapping/dictionary.")
+
+    return data
+
+
+def _resolve_settings(args: argparse.Namespace, config: dict[str, Any]) -> dict[str, Any]:
+    """Resolve effective settings from defaults, config, and CLI overrides."""
+
+    def pick(key: str, cli_value: Any, default: Any) -> Any:
+        if cli_value is not None:
+            return cli_value
+        if key in config:
+            return config[key]
+        return default
+
+    image_value = pick("image", args.image, None)
+    if image_value is None:
+        raise ValueError("Missing input image. Set 'image' in config or pass it via CLI.")
+
+    image_path = Path(image_value)
+    if not image_path.exists():
+        raise FileNotFoundError(f"Image not found: {image_path}")
+
+    output_dir = Path(pick("output_dir", args.output_dir, "outputs/person_crops"))
+
+    metadata_file_value = pick("metadata_file", args.metadata_file, None)
+    metadata_file = Path(metadata_file_value) if metadata_file_value is not None else None
+
+    debug_image_value = pick("debug_image_path", args.debug_image_path, None)
+    debug_image_path = Path(debug_image_value) if debug_image_value is not None else None
+
+    return {
+        "image": image_path,
+        "model": str(pick("model", args.model, "yolo11n.pt")),
+        "conf": float(pick("conf", args.conf, 0.25)),
+        "device": pick("device", args.device, None),
+        "output_dir": output_dir,
+        "overlap_iou_threshold": float(
+            pick("overlap_iou_threshold", args.overlap_iou_threshold, 0.3)
+        ),
+        "metadata_file": metadata_file,
+        "debug_image_path": debug_image_path,
+        "source": str(pick("source", None, "config")),
+    }
 
 
 def _detection_key(detection: dict[str, object]) -> tuple[tuple[int, int, int, int], int | None]:
@@ -64,54 +128,62 @@ def _save_debug_image(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run YOLO person extraction on a single image."
+        description="Run YOLO person extraction using config.yaml (and optional CLI overrides)."
     )
-    parser.add_argument("image", type=Path, help="Path to input image")
+    parser.add_argument(
+        "image",
+        nargs="?",
+        default=None,
+        help="Optional image path override. If omitted, value is read from config.",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=DEFAULT_CONFIG_PATH,
+        help=(
+            "Path to YAML config file "
+            f"(default: {DEFAULT_CONFIG_PATH.as_posix()})"
+        ),
+    )
     parser.add_argument(
         "--model",
-        default="yolo11n.pt",
-        help="YOLO model name or local checkpoint path (default: yolo11n.pt)",
+        default=None,
+        help="Optional override for YOLO model name/path.",
     )
     parser.add_argument(
         "--conf",
         type=float,
-        default=0.25,
-        help="Detection confidence threshold (default: 0.25)",
+        default=None,
+        help="Optional override for detection confidence threshold.",
     )
     parser.add_argument(
         "--device",
         default=None,
-        help="Optional device, for example cpu or cuda:0",
+        help="Optional override for device, for example cpu or cuda:0.",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("outputs/person_crops"),
-        help="Directory where person crops are written (default: outputs/person_crops)",
+        default=None,
+        help="Optional override for output crop directory.",
     )
     parser.add_argument(
         "--overlap-iou-threshold",
         type=float,
-        default=0.3,
-        help=(
-            "Maximum allowed IoU overlap with another person detection "
-            "before rejecting a crop (default: 0.3)"
-        ),
+        default=None,
+        help="Optional override for max IoU overlap before crop rejection.",
     )
     parser.add_argument(
         "--metadata-file",
         type=Path,
         default=None,
-        help="Optional JSONL path for metadata records (default: <output-dir>/metadata.jsonl)",
+        help="Optional override for metadata JSONL path.",
     )
     parser.add_argument(
         "--debug-image-path",
         type=Path,
         default=None,
-        help=(
-            "Optional path for annotated debug image. "
-            "Default: <output-dir>/<image-stem>_bboxes.png"
-        ),
+        help="Optional override for annotated debug image path.",
     )
     return parser.parse_args()
 
@@ -119,31 +191,43 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
 
-    if not args.image.exists():
-        print(f"Image not found: {args.image}")
+    try:
+        config = _load_config(args.config)
+        settings = _resolve_settings(args, config)
+    except (FileNotFoundError, ValueError) as exc:
+        print(str(exc))
         return 1
 
     timestamp = datetime.now(timezone.utc).isoformat()
 
-    image = Image.open(args.image).convert("RGB")
+    image_path: Path = settings["image"]
+    model_name: str = settings["model"]
+    confidence: float = settings["conf"]
+    device: str | None = settings["device"]
+    output_dir: Path = settings["output_dir"]
+    overlap_iou_threshold: float = settings["overlap_iou_threshold"]
+    metadata_file: Path | None = settings["metadata_file"]
+    debug_image_path: Path | None = settings["debug_image_path"]
+    source: str = settings["source"]
+
+    image = Image.open(image_path).convert("RGB")
     frame = np.asarray(image)
 
     detections = detect_people_with_yolo(
         frame=frame,
-        model_name=args.model,
-        confidence=args.conf,
-        device=args.device,
+        model_name=model_name,
+        confidence=confidence,
+        device=device,
     )
 
     filtered_detections, overlap_reports = filter_detections_by_overlap(
         detections=detections,
         frame_shape=frame.shape,
-        iou_threshold=args.overlap_iou_threshold,
+        iou_threshold=overlap_iou_threshold,
     )
 
-    debug_image_path = args.debug_image_path
     if debug_image_path is None:
-        debug_image_path = args.output_dir / f"{args.image.stem}_bboxes.png"
+        debug_image_path = output_dir / f"{image_path.stem}_bboxes.png"
 
     _save_debug_image(
         image=image.copy(),
@@ -156,15 +240,17 @@ def main() -> int:
         frame=frame,
         detections=filtered_detections,
         metadata={
-            "source": "cli",
-            "image_path": str(args.image),
+            "source": source,
+            "image_path": str(image_path),
             "timestamp": timestamp,
         },
     )
 
     rejected_count = len(detections) - len(filtered_detections)
     print(f"Raw detections: {len(detections)}")
-    print(f"Overlap IoU threshold: {args.overlap_iou_threshold:.2f}")
+    print(f"Config file: {args.config}")
+    print(f"Input image: {image_path}")
+    print(f"Overlap IoU threshold: {overlap_iou_threshold:.2f}")
     print(f"Rejected due to overlap/crossing: {rejected_count}")
     if overlap_reports:
         print("Overlaps found (pair -> IoU, crossing):")
@@ -185,14 +271,14 @@ def main() -> int:
 
     records, metadata_file = persist_person_samples(
         samples=samples,
-        output_dir=args.output_dir,
-        image_stem=args.image.stem,
-        default_source="cli",
-        metadata_path=args.metadata_file,
+        output_dir=output_dir,
+        image_stem=image_path.stem,
+        default_source=source,
+        metadata_path=metadata_file,
         default_timestamp=timestamp,
     )
 
-    print(f"Saved crops: {len(records)} -> {args.output_dir}")
+    print(f"Saved crops: {len(records)} -> {output_dir}")
     print(f"Metadata file: {metadata_file}")
     print(f"Debug image: {debug_image_path}")
     for record in records:
