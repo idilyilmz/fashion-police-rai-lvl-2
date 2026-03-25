@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -18,6 +19,47 @@ from src.model.utils.person_extraction import (
     filter_detections_by_overlap,
     persist_person_samples,
 )
+
+
+def _detection_key(detection: dict[str, object]) -> tuple[tuple[int, int, int, int], int | None]:
+    bbox = tuple(int(v) for v in detection["bbox"])
+    tracking_id = detection.get("tracking_id")
+    return bbox, None if tracking_id is None else int(tracking_id)
+
+
+def _save_debug_image(
+    image: Image.Image,
+    detections: list[dict[str, object]],
+    filtered_detections: list[dict[str, object]],
+    output_path: Path,
+) -> None:
+    """Save original image with bbox overlays for quick debugging.
+
+    Green boxes are kept after overlap filtering, red boxes are rejected.
+    """
+
+    keep_counts = Counter(_detection_key(d) for d in filtered_detections)
+    draw = ImageDraw.Draw(image)
+
+    for idx, detection in enumerate(detections, start=1):
+        bbox, tracking_id = _detection_key(detection)
+        x1, y1, x2, y2 = bbox
+
+        key = (bbox, tracking_id)
+        is_kept = keep_counts[key] > 0
+        if is_kept:
+            keep_counts[key] -= 1
+
+        color = "lime" if is_kept else "red"
+        label = f"#{idx} {'KEEP' if is_kept else 'REJECT'}"
+
+        draw.rectangle((x1, y1, x2, y2), outline=color, width=3)
+        text_x = max(0, x1 + 2)
+        text_y = max(0, y1 - 14)
+        draw.text((text_x, text_y), label, fill=color)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_path)
 
 
 def parse_args() -> argparse.Namespace:
@@ -62,6 +104,15 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional JSONL path for metadata records (default: <output-dir>/metadata.jsonl)",
     )
+    parser.add_argument(
+        "--debug-image-path",
+        type=Path,
+        default=None,
+        help=(
+            "Optional path for annotated debug image. "
+            "Default: <output-dir>/<image-stem>_bboxes.png"
+        ),
+    )
     return parser.parse_args()
 
 
@@ -88,6 +139,17 @@ def main() -> int:
         detections=detections,
         frame_shape=frame.shape,
         iou_threshold=args.overlap_iou_threshold,
+    )
+
+    debug_image_path = args.debug_image_path
+    if debug_image_path is None:
+        debug_image_path = args.output_dir / f"{args.image.stem}_bboxes.png"
+
+    _save_debug_image(
+        image=image.copy(),
+        detections=detections,
+        filtered_detections=filtered_detections,
+        output_path=debug_image_path,
     )
 
     samples = extract_person_samples(
@@ -132,6 +194,7 @@ def main() -> int:
 
     print(f"Saved crops: {len(records)} -> {args.output_dir}")
     print(f"Metadata file: {metadata_file}")
+    print(f"Debug image: {debug_image_path}")
     for record in records:
         print(f"- {record['sample_id']} | {record['sample_path']}")
 
