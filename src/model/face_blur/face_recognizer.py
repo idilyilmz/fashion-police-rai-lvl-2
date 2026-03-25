@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 
 FACE_DETECTION_THRESHOLD = 0.5
 FACE_VERIFICATION_THRESHOLD = 0.65
+TEST_IMAGES_DIR = Path(__file__).resolve().parents[3] / "face_blur_test_images"
 
 @lru_cache(maxsize=1)
 def get_face_analyzer():
@@ -80,16 +81,30 @@ def detect_face_area_and_landmarks(
 
 	return face_landmarks_list, face_areas, face_scores
 
-def verify_no_faces_recognized(model, image) -> bool:
-	bgr_image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
-	h, w, _ = bgr_image.shape
-	model.setInputSize((w, h))
-	
-	_, faces = model.detect(bgr_image)
-	if faces is None:
-		return True
+def verify_no_faces_recognized(model, folder_path: Path = TEST_IMAGES_DIR) -> dict[str, bool]:
+	results = {}
+	if not folder_path.exists():
+		print(f"Directory does not exist: {folder_path}")
+		return results
+
+	for img_path in folder_path.iterdir():
+		if img_path.suffix.lower() not in ['.png', '.jpg', '.jpeg']:
+			continue
 		
-	return not any(face[-1] >= FACE_VERIFICATION_THRESHOLD for face in faces)
+		image = cv2.imread(str(img_path))
+		if image is None:
+			continue
+		
+		h, w, _ = image.shape
+		model.setInputSize((w, h))
+		
+		_, faces = model.detect(image)
+		if faces is None:
+			results[img_path.name] = True
+		else:
+			results[img_path.name] = not any(face[-1] >= FACE_VERIFICATION_THRESHOLD for face in faces)
+			
+	return results
 
 def save_face_boxes_image(image: np.ndarray, face_areas: list[tuple[int, int, int, int]], output_path: Path) -> None:
 	boxed_image = Image.fromarray(image.copy())
@@ -99,68 +114,3 @@ def save_face_boxes_image(image: np.ndarray, face_areas: list[tuple[int, int, in
 		draw.rectangle([(left, top), (right, bottom)], outline="red", width=3)
 
 	boxed_image.save(output_path)
-
-def test_verify_no_faces_recognized(model, folder_path: Path | None = None) -> dict[str, tuple[bool, list[float]]]:
-	if folder_path is None:
-		folder_path = Path(__file__).resolve().parents[3] / "face_blur_test_images"
-	
-	image_extensions = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
-	results: dict[str, tuple[bool, list[float]]] = {}
-
-	for image_path in sorted(folder_path.iterdir()):
-		if not image_path.is_file() or image_path.suffix.lower() not in image_extensions:
-			continue
-		if image_path.stem.endswith("_detected_boxes"):
-			continue
-
-		image = cv2.imread(str(image_path))
-		if image is None: 
-			continue
-		image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-		
-		h, w, _ = image.shape
-		model.setInputSize((w, h))
-		# YuNet requires BGR input
-		_, faces = model.detect(cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
-		
-		face_scores = [float(f[-1]) for f in faces] if faces is not None else []
-		
-		# For this specific test, we check if NO faces are recognized above the threshold
-		# (as per the function name `test_verify_no_faces_recognized`)
-		passed = not any(s >= FACE_VERIFICATION_THRESHOLD for s in face_scores)
-		results[image_path.name] = (passed, face_scores)
-
-		if not passed and faces is not None:
-			face_areas = [[int(f[0]), int(f[1]), int(f[0]+f[2]), int(f[1]+f[3])] for f in faces]
-			boxed_output_path = image_path.with_name(f"{image_path.stem}_detected_boxes{image_path.suffix}")
-			save_face_boxes_image(image, face_areas, boxed_output_path)
-
-	return results
-
-
-if __name__ == "__main__":
-	# Usage
-	model = get_face_analyzer()
-	verification_results = test_verify_no_faces_recognized(model)
-	
-	success_count = 0
-	total_files = len(verification_results)
-	
-	for image_name, (has_no_faces, scores) in verification_results.items():
-		status = "PASS" if has_no_faces else "FAIL"
-		if has_no_faces: success_count += 1
-		
-		if scores:
-			scores_str = ", ".join(f"{s:.3f}" for s in scores)
-			print(f"[{status}] {image_name} - Detections: {scores_str}")
-		else:
-			print(f"[{status}] {image_name} - No detections")
-			
-	print(f"\nFinal Result: {success_count}/{total_files} passed.")
-	for image_name, (has_no_faces, scores) in verification_results.items():
-		status = "PASS" if has_no_faces else "FAIL"
-		if scores:
-			scores_str = ", ".join(f"{s:.3f}" for s in scores)
-			print(f"{status}: {image_name} (confidence: {scores_str})")
-		else:
-			print(f"{status}: {image_name}")

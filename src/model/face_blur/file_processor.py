@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from face_blurrer import apply_blur, get_face_areas
-from face_recognizer import get_face_analyzer
+from face_recognizer import get_face_analyzer, verify_no_faces_recognized
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
@@ -41,9 +41,15 @@ def select_path() -> Path:
 
 	if selected_path.is_dir():
 		process_folder(selected_path)
-		return selected_path
-	
-	determine_file_type(selected_path)
+	else:
+		determine_file_type(selected_path)
+		
+	print("\n--- Running Face Verification ---")
+	verification_results = verify_no_faces_recognized(get_model())
+	for filename, no_faces in verification_results.items():
+		status = "PASSED (No faces)" if no_faces else "FAILED (Faces detected)"
+		print(f"{filename}: {status}")
+
 	return selected_path
 
 	
@@ -57,6 +63,7 @@ def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 		if raise_on_unsupported:
 			raise SystemExit(f"Unsupported file type: {extension}")
 		print(f"Skipping unsupported file: {selected_path.name}")
+
 
 	return selected_path
 
