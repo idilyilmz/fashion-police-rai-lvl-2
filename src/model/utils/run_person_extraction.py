@@ -5,12 +5,17 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
+from PIL import Image
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.model.utils.person_extraction import (
-    extract_person_samples_from_image_path,
+    detect_people_with_yolo,
+    extract_person_samples,
+    filter_detections_by_overlap,
     persist_person_samples,
 )
 
@@ -43,6 +48,15 @@ def parse_args() -> argparse.Namespace:
         help="Directory where person crops are written (default: outputs/person_crops)",
     )
     parser.add_argument(
+        "--overlap-iou-threshold",
+        type=float,
+        default=0.3,
+        help=(
+            "Maximum allowed IoU overlap with another person detection "
+            "before rejecting a crop (default: 0.3)"
+        ),
+    )
+    parser.add_argument(
         "--metadata-file",
         type=Path,
         default=None,
@@ -60,19 +74,47 @@ def main() -> int:
 
     timestamp = datetime.now(timezone.utc).isoformat()
 
-    samples = extract_person_samples_from_image_path(
-        image_path=args.image,
-        metadata={
-            "source": "cli",
-            "image_path": str(args.image),
-            "timestamp": timestamp,
-        },
+    image = Image.open(args.image).convert("RGB")
+    frame = np.asarray(image)
+
+    detections = detect_people_with_yolo(
+        frame=frame,
         model_name=args.model,
         confidence=args.conf,
         device=args.device,
     )
 
-    print(f"Detected persons: {len(samples)}")
+    filtered_detections, overlap_reports = filter_detections_by_overlap(
+        detections=detections,
+        frame_shape=frame.shape,
+        iou_threshold=args.overlap_iou_threshold,
+    )
+
+    samples = extract_person_samples(
+        frame=frame,
+        detections=filtered_detections,
+        metadata={
+            "source": "cli",
+            "image_path": str(args.image),
+            "timestamp": timestamp,
+        },
+    )
+
+    rejected_count = len(detections) - len(filtered_detections)
+    print(f"Raw detections: {len(detections)}")
+    print(f"Overlap IoU threshold: {args.overlap_iou_threshold:.2f}")
+    print(f"Rejected due to overlap/crossing: {rejected_count}")
+    if overlap_reports:
+        print("Overlaps found (pair -> IoU, crossing):")
+        for report in overlap_reports:
+            pair = report["pair"]
+            iou = report["iou"]
+            crossing = report["crossing"]
+            print(f"- {pair[0]}-{pair[1]} -> {iou:.3f}, crossing={crossing}")
+    else:
+        print("Overlaps found: none")
+
+    print(f"Detected persons after overlap filter: {len(samples)}")
     for idx, sample in enumerate(samples, start=1):
         h, w = sample.cropped_image.shape[:2]
         print(
