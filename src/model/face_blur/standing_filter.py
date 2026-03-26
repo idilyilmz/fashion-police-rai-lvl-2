@@ -10,23 +10,30 @@ try:
 except ImportError:  # pragma: no cover - optional runtime dependency
     mp = None
 
+# ========== Lenient mode (live display) ==========
 MIN_DETECTION_CONFIDENCE = 0.3
 MIN_STANDING_ASPECT_RATIO = 1.35
 MIN_STANDING_HEIGHT_PX = 120
-POSE_MIN_VISIBILITY = 0.5
-STANDING_KNEE_ANGLE_MIN = 148.0
-TORSO_VERTICAL_RATIO_MIN = 1.25
-LEG_EXTENSION_MIN = 0.18
-HIP_TO_KNEE_MIN = 0.05
-KNEE_TO_ANKLE_MIN = 0.05
+POSE_MIN_VISIBILITY = 0.5  # Landmark visibility threshold
+STANDING_KNEE_ANGLE_MIN = 148.0  # Min knee angle to accept (degrees, 180=fully extended)
+TORSO_VERTICAL_RATIO_MIN = 1.25  # Torso must be more vertical than horizontal
+LEG_EXTENSION_MIN = 0.18  # Min vertical leg stretch (normalized to frame height)
+HIP_TO_KNEE_MIN = 0.05  # Min upper leg length
+KNEE_TO_ANKLE_MIN = 0.05  # Min lower leg length
+
+# ========== Strict mode (save gate) ==========
+# Used when actually saving frames to dataset; requires straighter legs and better visibility.
 STRICT_POSE_MIN_VISIBILITY = 0.57
-STRICT_STANDING_KNEE_ANGLE_MIN = 152.0
+STRICT_STANDING_KNEE_ANGLE_MIN = 152.0  # Straighter knees required for save
 STRICT_TORSO_VERTICAL_RATIO_MIN = 1.35
 STRICT_LEG_EXTENSION_MIN = 0.20
 STRICT_HIP_TO_KNEE_MIN = 0.06
 STRICT_KNEE_TO_ANKLE_MIN = 0.06
-STRICT_MIN_BBOX_HEIGHT_RATIO = 0.35
-STRICT_MIN_BBOX_BOTTOM_RATIO = 0.75
+
+# ========== Setup quality gates ==========
+# Ensures person is fully visible in frame (not cropped at top/sides).
+STRICT_MIN_BBOX_HEIGHT_RATIO = 0.35  # Person must take up at least 35% of frame height
+STRICT_MIN_BBOX_BOTTOM_RATIO = 0.75  # Person's bottom must be in lower 75% of frame (not cropped)
 
 LEFT_SHOULDER = 11
 RIGHT_SHOULDER = 12
@@ -217,11 +224,19 @@ def _pose_detects_standing_person(
     detections: list[tuple[int, int, int, int, float] | tuple[int, int, int, int]],
     strict: bool = False,
 ) -> tuple[bool, bool, bool]:
+    """Run pose estimation and classify posture.
+    
+    Returns: (is_standing, saw_landmarks, setup_ok)
+    - is_standing: posture classification result
+    - saw_landmarks: True if pose detected any landmarks (used to short-circuit bbox fallback)
+    - setup_ok: whether landmarks indicate full-body visibility (fallback for when HOG misses bbox)
+    """
     pose_estimator = _get_pose_estimator()
     if pose_estimator is None:
         return False, False, False
 
-    # Run pose on the full frame (more stable than per-bbox crops when limbs are cut).
+    # IMPORTANT: Run pose on the full frame (not per-bbox crops).
+    # Full-frame is more stable when limbs extend beyond detected bounding box.
     frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
     result = pose_estimator.process(frame_rgb)
     if not result.pose_landmarks:
@@ -233,8 +248,12 @@ def _pose_detects_standing_person(
 
 
 def _has_setup_compatible_pose_landmarks(landmarks: list) -> bool:
-    """Fallback setup quality check when person detector misses a bbox."""
-
+    """Fallback setup quality check when person detector (HOG) misses a box.
+    
+    When HOG doesn't detect a person but pose finds one, verify the person
+    is full-body visible: hips must be in upper 62% and ankles in lower 78%.
+    Adjust thresholds (0.62, 0.78) if the framing is too strict/loose.
+    """
     left_ankle = _point_from_landmarks(landmarks, LEFT_ANKLE, 0.55)
     right_ankle = _point_from_landmarks(landmarks, RIGHT_ANKLE, 0.55)
     left_hip = _point_from_landmarks(landmarks, LEFT_HIP, 0.55)
@@ -245,6 +264,7 @@ def _has_setup_compatible_pose_landmarks(landmarks: list) -> bool:
 
     ankle_y = max(left_ankle.y, right_ankle.y)
     hip_y = (left_hip.y + right_hip.y) / 2.0
+    # Tunable thresholds: higher values = stricter full-body visibility requirement
     return ankle_y >= 0.78 and hip_y <= 0.62
 
 
@@ -307,12 +327,17 @@ def frame_has_standing_person(
     allow_bbox_fallback: bool = False,
     strict: bool = False,
 ) -> bool:
-    """Return True when at least one detected person appears to be standing."""
-
+    """Classify if frame contains a standing person.
+    
+    STRATEGY (pose-first with selective fallback):
+    1. If pose landmarks detected: use pose landmark angles (most reliable)
+    2. If pose runs but finds no landmarks: return False (conservative)
+    3. If pose disabled/fails and allow_bbox_fallback=True: use bbox aspect ratio
+    4. In strict mode: additionally verify setup quality (full-body framing)
+    """
     person_detections = list(detections) if detections is not None else detect_people_bboxes(frame_bgr)
 
-    # Prefer pose landmarks for posture classification and stay conservative:
-    # when pose can run, only trust pose-based standing decisions.
+    # ===== Pose-first strategy: prefer landmarks when available ====="
     if _get_pose_estimator() is not None:
         pose_is_standing, saw_pose_landmarks, pose_setup_ok = _pose_detects_standing_person(
             frame_bgr,
@@ -320,16 +345,21 @@ def frame_has_standing_person(
             strict=strict,
         )
         if pose_is_standing:
+            # Pose found standing pose. In strict mode, verify full-body framing (setup quality).
             if strict:
                 bbox_setup_ok = _has_setup_compatible_person_bbox(frame_bgr, person_detections) if person_detections else False
                 if not (bbox_setup_ok or pose_setup_ok):
-                    return False
+                    return False  # Pose says standing but framing is too cropped
             return True
         if saw_pose_landmarks:
+            # Pose detected landmarks but posture wasn't standing.
+            # Do NOT fall back to bbox; pose is more reliable.
             return False
+        # Pose couldn't detect landmarks; allow fallback only if explicitly enabled.
         if not allow_bbox_fallback:
             return False
 
+    # ===== Fallback: bbox aspect ratio heuristic (only when pose failed/disabled) ====="
     if not person_detections:
         return False
 
@@ -338,6 +368,6 @@ def frame_has_standing_person(
         return False
 
     if strict and not _has_setup_compatible_person_bbox(frame_bgr, person_detections):
-        return False
+        return False  # Person detected but framing is too cropped
 
     return True

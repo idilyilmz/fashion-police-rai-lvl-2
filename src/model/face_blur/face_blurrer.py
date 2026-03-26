@@ -18,11 +18,14 @@ except ImportError:
 	from face_recognizer import detect_face_area_and_landmarks
 	from standing_filter import detect_people_bboxes, frame_has_standing_person, get_setup_quality_info
 
-STRICT_CONFIRMATION_WINDOW_SIZE = 4
-STRICT_CONFIRMATION_MIN_POSITIVES = 2
-STRICT_EVALUATION_INTERVAL_SECONDS = 0.25
-SAVE_INTERVAL_SECONDS = 1.0
-SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False
+# ========== Frame filtering configuration ==========
+# Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
+# These are tunable parameters - adjust for your use case:
+STRICT_CONFIRMATION_WINDOW_SIZE = 4  # Keep last 4 strict evaluations
+STRICT_CONFIRMATION_MIN_POSITIVES = 2  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
+STRICT_EVALUATION_INTERVAL_SECONDS = 0.25  # Check strict mode every 250ms
+SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
+SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
 REVIEW_OUTPUT_DIR = "face_blur_review_frames"
 
 
