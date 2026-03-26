@@ -27,7 +27,7 @@ PROJECT_ROOT = SRC_DIR.parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from training.config import load_config
+from training.config import get_split_ratios, load_config
 from training.trainer import log, train_loop
 from segmentation.model import get_model
 from dataset import PeopleClothingDataset
@@ -41,7 +41,14 @@ EXPERIMENTS_DIR = CURRENT_DIR / "experiments"
 CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "segmentation_model"
 
 
-def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bool = False) -> None:
+def ensure_splits_exist(
+    dataset_root: Path,
+    train_ratio: float,
+    val_ratio: float,
+    test_ratio: float,
+    seed: int = 42,
+    force_regenerate: bool = False,
+) -> None:
 
     splits_dir = dataset_root / "splits"
     train_file = splits_dir / "train.txt"
@@ -70,9 +77,9 @@ def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bo
     train_files, val_files, test_files = generate_split(
         image_files=image_files,
         seed=seed,
-        train_ratio=0.7,
-        val_ratio=0.15,
-        test_ratio=0.15,
+        train_ratio=train_ratio,
+        val_ratio=val_ratio,
+        test_ratio=test_ratio,
     )
 
     save_split_files(dataset_root, train_files, val_files, test_files)
@@ -210,8 +217,14 @@ def train() -> None:
     batch_size   = int(config.get("batch_size", 8))
     num_workers  = int(config.get("num_workers", 4))
     image_size   = config.get("image_size")
+    split_ratios = get_split_ratios(config)
 
-    ensure_splits_exist(dataset_root)
+    ensure_splits_exist(
+        dataset_root=dataset_root,
+        train_ratio=split_ratios["train"],
+        val_ratio=split_ratios["val"],
+        test_ratio=split_ratios["test"],
+    )
 
     train_dataset = PeopleClothingDataset(
         dataset_root, 

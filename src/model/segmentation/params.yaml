@@ -6,6 +6,10 @@ optimizer: adam
 image_size: 512
 num_classes: 9
 dataset_root: dataset/segmentation
+split_ratios:
+  train: 0.7
+  val: 0.15
+  test: 0.15
 compute_miou: true
 use_class_weights: true
 pin_memory: false
