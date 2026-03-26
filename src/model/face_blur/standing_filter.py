@@ -13,10 +13,20 @@ except ImportError:  # pragma: no cover - optional runtime dependency
 MIN_DETECTION_CONFIDENCE = 0.3
 MIN_STANDING_ASPECT_RATIO = 1.35
 MIN_STANDING_HEIGHT_PX = 120
-POSE_MIN_VISIBILITY = 0.45
-STANDING_KNEE_ANGLE_MIN = 145.0
-TORSO_VERTICAL_RATIO_MIN = 1.2
+POSE_MIN_VISIBILITY = 0.5
+STANDING_KNEE_ANGLE_MIN = 148.0
+TORSO_VERTICAL_RATIO_MIN = 1.25
 LEG_EXTENSION_MIN = 0.18
+HIP_TO_KNEE_MIN = 0.05
+KNEE_TO_ANKLE_MIN = 0.05
+STRICT_POSE_MIN_VISIBILITY = 0.57
+STRICT_STANDING_KNEE_ANGLE_MIN = 152.0
+STRICT_TORSO_VERTICAL_RATIO_MIN = 1.35
+STRICT_LEG_EXTENSION_MIN = 0.20
+STRICT_HIP_TO_KNEE_MIN = 0.06
+STRICT_KNEE_TO_ANKLE_MIN = 0.06
+STRICT_MIN_BBOX_HEIGHT_RATIO = 0.35
+STRICT_MIN_BBOX_BOTTOM_RATIO = 0.75
 
 LEFT_SHOULDER = 11
 RIGHT_SHOULDER = 12
@@ -127,14 +137,30 @@ def _angle_degrees(a: tuple[float, float], b: tuple[float, float], c: tuple[floa
 
 def is_standing_pose_landmarks(
     landmarks: list,
-    min_visibility: float = POSE_MIN_VISIBILITY,
+    min_visibility: float | None = None,
+    strict: bool = False,
 ) -> bool:
     """Classify standing posture from pose landmarks."""
 
-    left_shoulder = _point_from_landmarks(landmarks, LEFT_SHOULDER, min_visibility)
-    right_shoulder = _point_from_landmarks(landmarks, RIGHT_SHOULDER, min_visibility)
-    left_hip = _point_from_landmarks(landmarks, LEFT_HIP, min_visibility)
-    right_hip = _point_from_landmarks(landmarks, RIGHT_HIP, min_visibility)
+    if strict:
+        visibility_threshold = STRICT_POSE_MIN_VISIBILITY if min_visibility is None else min_visibility
+        knee_angle_threshold = STRICT_STANDING_KNEE_ANGLE_MIN
+        torso_ratio_threshold = STRICT_TORSO_VERTICAL_RATIO_MIN
+        leg_extension_threshold = STRICT_LEG_EXTENSION_MIN
+        hip_to_knee_threshold = STRICT_HIP_TO_KNEE_MIN
+        knee_to_ankle_threshold = STRICT_KNEE_TO_ANKLE_MIN
+    else:
+        visibility_threshold = POSE_MIN_VISIBILITY if min_visibility is None else min_visibility
+        knee_angle_threshold = STANDING_KNEE_ANGLE_MIN
+        torso_ratio_threshold = TORSO_VERTICAL_RATIO_MIN
+        leg_extension_threshold = LEG_EXTENSION_MIN
+        hip_to_knee_threshold = HIP_TO_KNEE_MIN
+        knee_to_ankle_threshold = KNEE_TO_ANKLE_MIN
+
+    left_shoulder = _point_from_landmarks(landmarks, LEFT_SHOULDER, visibility_threshold)
+    right_shoulder = _point_from_landmarks(landmarks, RIGHT_SHOULDER, visibility_threshold)
+    left_hip = _point_from_landmarks(landmarks, LEFT_HIP, visibility_threshold)
+    right_hip = _point_from_landmarks(landmarks, RIGHT_HIP, visibility_threshold)
 
     if not all([left_shoulder, right_shoulder, left_hip, right_hip]):
         return False
@@ -143,92 +169,175 @@ def is_standing_pose_landmarks(
     hip_mid = _average_point(left_hip, right_hip)
     torso_dx = abs(shoulder_mid[0] - hip_mid[0])
     torso_dy = abs(shoulder_mid[1] - hip_mid[1])
-    torso_is_vertical = torso_dy >= (torso_dx * TORSO_VERTICAL_RATIO_MIN)
+    torso_is_vertical = torso_dy >= (torso_dx * torso_ratio_threshold)
 
-    left_knee = _point_from_landmarks(landmarks, LEFT_KNEE, min_visibility)
-    right_knee = _point_from_landmarks(landmarks, RIGHT_KNEE, min_visibility)
-    left_ankle = _point_from_landmarks(landmarks, LEFT_ANKLE, min_visibility)
-    right_ankle = _point_from_landmarks(landmarks, RIGHT_ANKLE, min_visibility)
+    left_knee = _point_from_landmarks(landmarks, LEFT_KNEE, visibility_threshold)
+    right_knee = _point_from_landmarks(landmarks, RIGHT_KNEE, visibility_threshold)
+    left_ankle = _point_from_landmarks(landmarks, LEFT_ANKLE, visibility_threshold)
+    right_ankle = _point_from_landmarks(landmarks, RIGHT_ANKLE, visibility_threshold)
 
     leg_checks: list[bool] = []
     if left_hip and left_knee and left_ankle:
         angle = _angle_degrees((left_hip.x, left_hip.y), (left_knee.x, left_knee.y), (left_ankle.x, left_ankle.y))
         leg_extension = left_ankle.y - left_hip.y
+        upper_leg = left_knee.y - left_hip.y
+        lower_leg = left_ankle.y - left_knee.y
         leg_checks.append(
-            angle >= STANDING_KNEE_ANGLE_MIN
+            angle >= knee_angle_threshold
             and left_ankle.y > left_knee.y > left_hip.y
-            and leg_extension >= LEG_EXTENSION_MIN
+            and leg_extension >= leg_extension_threshold
+            and upper_leg >= hip_to_knee_threshold
+            and lower_leg >= knee_to_ankle_threshold
         )
 
     if right_hip and right_knee and right_ankle:
         angle = _angle_degrees((right_hip.x, right_hip.y), (right_knee.x, right_knee.y), (right_ankle.x, right_ankle.y))
         leg_extension = right_ankle.y - right_hip.y
+        upper_leg = right_knee.y - right_hip.y
+        lower_leg = right_ankle.y - right_knee.y
         leg_checks.append(
-            angle >= STANDING_KNEE_ANGLE_MIN
+            angle >= knee_angle_threshold
             and right_ankle.y > right_knee.y > right_hip.y
-            and leg_extension >= LEG_EXTENSION_MIN
+            and leg_extension >= leg_extension_threshold
+            and upper_leg >= hip_to_knee_threshold
+            and lower_leg >= knee_to_ankle_threshold
         )
 
     if not leg_checks:
         return False
 
+    if strict and len(leg_checks) >= 2:
+        return torso_is_vertical and all(leg_checks)
+
     return torso_is_vertical and any(leg_checks)
-
-
-def _bbox_within_frame(frame_bgr: np.ndarray, bbox: tuple[int, int, int, int, float] | tuple[int, int, int, int]):
-    frame_h, frame_w = frame_bgr.shape[:2]
-    x, y, w, h = bbox[:4]
-
-    x1 = max(0, x)
-    y1 = max(0, y)
-    x2 = min(frame_w, x + w)
-    y2 = min(frame_h, y + h)
-
-    if x2 <= x1 or y2 <= y1:
-        return None
-    return x1, y1, x2, y2
 
 
 def _pose_detects_standing_person(
     frame_bgr: np.ndarray,
     detections: list[tuple[int, int, int, int, float] | tuple[int, int, int, int]],
-) -> bool:
+    strict: bool = False,
+) -> tuple[bool, bool, bool]:
     pose_estimator = _get_pose_estimator()
     if pose_estimator is None:
+        return False, False, False
+
+    # Run pose on the full frame (more stable than per-bbox crops when limbs are cut).
+    frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+    result = pose_estimator.process(frame_rgb)
+    if not result.pose_landmarks:
+        return False, False, False
+
+    landmarks = result.pose_landmarks.landmark
+    pose_setup_ok = _has_setup_compatible_pose_landmarks(landmarks)
+    return is_standing_pose_landmarks(landmarks, strict=strict), True, pose_setup_ok
+
+
+def _has_setup_compatible_pose_landmarks(landmarks: list) -> bool:
+    """Fallback setup quality check when person detector misses a bbox."""
+
+    left_ankle = _point_from_landmarks(landmarks, LEFT_ANKLE, 0.55)
+    right_ankle = _point_from_landmarks(landmarks, RIGHT_ANKLE, 0.55)
+    left_hip = _point_from_landmarks(landmarks, LEFT_HIP, 0.55)
+    right_hip = _point_from_landmarks(landmarks, RIGHT_HIP, 0.55)
+
+    if not all([left_ankle, right_ankle, left_hip, right_hip]):
+        return False
+
+    ankle_y = max(left_ankle.y, right_ankle.y)
+    hip_y = (left_hip.y + right_hip.y) / 2.0
+    return ankle_y >= 0.78 and hip_y <= 0.62
+
+
+def _has_setup_compatible_person_bbox(
+    frame_bgr: np.ndarray,
+    detections: list[tuple[int, int, int, int, float] | tuple[int, int, int, int]],
+    min_height_ratio: float = STRICT_MIN_BBOX_HEIGHT_RATIO,
+    min_bottom_ratio: float = STRICT_MIN_BBOX_BOTTOM_RATIO,
+) -> bool:
+    """Check if at least one person bbox looks like full-body framing for strict save decisions."""
+
+    frame_h = frame_bgr.shape[0]
+    if frame_h <= 0:
         return False
 
     for bbox in detections:
-        roi_bounds = _bbox_within_frame(frame_bgr, bbox)
-        if roi_bounds is None:
-            continue
+        _, y, _, h = bbox[:4]
+        height_ratio = h / float(frame_h)
+        bottom_ratio = (y + h) / float(frame_h)
 
-        x1, y1, x2, y2 = roi_bounds
-        roi_bgr = frame_bgr[y1:y2, x1:x2]
-        if roi_bgr.size == 0:
-            continue
-
-        roi_rgb = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2RGB)
-        result = pose_estimator.process(roi_rgb)
-
-        if result.pose_landmarks and is_standing_pose_landmarks(result.pose_landmarks.landmark):
+        if height_ratio >= min_height_ratio and bottom_ratio >= min_bottom_ratio:
             return True
 
     return False
 
 
+def get_setup_quality_info(
+    frame_bgr: np.ndarray,
+    detections: Iterable[tuple[int, int, int, int, float] | tuple[int, int, int, int]] | None = None,
+) -> dict[str, float | int | bool]:
+    """Return setup metrics that indicate if strict full-body framing is likely valid."""
+
+    person_detections = list(detections) if detections is not None else detect_people_bboxes(frame_bgr)
+    frame_h = frame_bgr.shape[0] if frame_bgr is not None else 0
+
+    max_height_ratio = 0.0
+    max_bottom_ratio = 0.0
+    for bbox in person_detections:
+        _, y, _, h = bbox[:4]
+        if frame_h > 0:
+            height_ratio = h / float(frame_h)
+            bottom_ratio = (y + h) / float(frame_h)
+            max_height_ratio = max(max_height_ratio, height_ratio)
+            max_bottom_ratio = max(max_bottom_ratio, bottom_ratio)
+
+    setup_ok = _has_setup_compatible_person_bbox(frame_bgr, person_detections)
+    return {
+        "person_count": len(person_detections),
+        "max_height_ratio": max_height_ratio,
+        "max_bottom_ratio": max_bottom_ratio,
+        "required_min_height_ratio": STRICT_MIN_BBOX_HEIGHT_RATIO,
+        "required_min_bottom_ratio": STRICT_MIN_BBOX_BOTTOM_RATIO,
+        "setup_ok": setup_ok,
+    }
+
+
 def frame_has_standing_person(
     frame_bgr: np.ndarray,
     detections: Iterable[tuple[int, int, int, int, float] | tuple[int, int, int, int]] | None = None,
+    allow_bbox_fallback: bool = False,
+    strict: bool = False,
 ) -> bool:
     """Return True when at least one detected person appears to be standing."""
 
     person_detections = list(detections) if detections is not None else detect_people_bboxes(frame_bgr)
+
+    # Prefer pose landmarks for posture classification and stay conservative:
+    # when pose can run, only trust pose-based standing decisions.
+    if _get_pose_estimator() is not None:
+        pose_is_standing, saw_pose_landmarks, pose_setup_ok = _pose_detects_standing_person(
+            frame_bgr,
+            person_detections,
+            strict=strict,
+        )
+        if pose_is_standing:
+            if strict:
+                bbox_setup_ok = _has_setup_compatible_person_bbox(frame_bgr, person_detections) if person_detections else False
+                if not (bbox_setup_ok or pose_setup_ok):
+                    return False
+            return True
+        if saw_pose_landmarks:
+            return False
+        if not allow_bbox_fallback:
+            return False
+
     if not person_detections:
         return False
 
-    # Prefer pose landmarks for posture classification. If pose is unavailable,
-    # fall back to bbox heuristics to keep the pipeline functional.
-    if _pose_detects_standing_person(frame_bgr, person_detections):
-        return True
+    bbox_based_standing = any(is_standing_bbox(bbox) for bbox in person_detections)
+    if not bbox_based_standing:
+        return False
 
-    return any(is_standing_bbox(bbox) for bbox in person_detections)
+    if strict and not _has_setup_compatible_person_bbox(frame_bgr, person_detections):
+        return False
+
+    return True
