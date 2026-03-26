@@ -13,10 +13,12 @@ from PIL import Image, ImageDraw
 
 try:
 	from .face_recognizer import detect_face_area_and_landmarks
-	from .standing_filter import detect_people_bboxes, frame_has_standing_person, get_setup_quality_info
+	from .standing_filter import detect_people_bboxes, get_setup_quality_info
+	from .capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
 except ImportError:
 	from face_recognizer import detect_face_area_and_landmarks
-	from standing_filter import detect_people_bboxes, frame_has_standing_person, get_setup_quality_info
+	from standing_filter import detect_people_bboxes, get_setup_quality_info
+	from capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
 
 # ========== Frame filtering configuration ==========
 # Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
@@ -28,18 +30,6 @@ SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
 SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
 REVIEW_OUTPUT_DIR = "face_blur_review_frames"
 
-
-def should_save_from_confirmation_window(
-	confirmation_history: deque[bool],
-	window_size: int = STRICT_CONFIRMATION_WINDOW_SIZE,
-	min_positives: int = STRICT_CONFIRMATION_MIN_POSITIVES,
-) -> bool:
-	"""Save only when strict standing is confirmed enough times in the recent window."""
-
-	if len(confirmation_history) < window_size:
-		return False
-
-	return sum(confirmation_history) >= min_positives
 
 def blur_face(file_path: Path, np_image, save_frame_to_disk: bool = True):
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
@@ -106,28 +96,22 @@ class WebcamStream:
 				should_run_strict_eval = now >= next_strict_eval_time
 				detections = detect_people_bboxes(frame)
 				setup_info = get_setup_quality_info(frame, detections=detections)
-				live_standing_candidate = frame_has_standing_person(
-					frame,
+
+				decision = evaluate_capture_decision(
+					frame=frame,
 					detections=detections,
-					allow_bbox_fallback=True,
-					strict=False,
+					confirmation_history=strict_confirmation_history,
+					should_sample_frame=should_sample_frame,
+					should_run_strict_eval=should_run_strict_eval,
+					last_strict_standing_confirmed=last_strict_standing_confirmed,
+					window_size=STRICT_CONFIRMATION_WINDOW_SIZE,
+					min_positives=STRICT_CONFIRMATION_MIN_POSITIVES,
 				)
+				last_strict_standing_confirmed = decision.last_strict_standing_confirmed
 				if should_run_strict_eval:
-					last_strict_standing_confirmed = frame_has_standing_person(
-						frame,
-						detections=detections,
-						allow_bbox_fallback=False,
-						strict=True,
-					)
-					strict_confirmation_history.append(last_strict_standing_confirmed)
 					next_strict_eval_time = now + STRICT_EVALUATION_INTERVAL_SECONDS
 
-				window_confirmed = should_save_from_confirmation_window(strict_confirmation_history)
-				should_save = (
-					should_sample_frame
-					and window_confirmed
-					and last_strict_standing_confirmed
-				)
+				should_save = decision.should_save
 				sample_name = f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"
 				blurred_frame = blur_face(
 					Path(sample_name),
@@ -142,17 +126,8 @@ class WebcamStream:
 					save_review_frame(frame, review_name, subfolder="raw")
 					save_review_frame(blurred_frame, review_name, subfolder="preview")
 
-				if should_sample_frame:
-					positives = sum(strict_confirmation_history)
-					status_text = (
-						f"Standing confirmed ({positives}/{STRICT_CONFIRMATION_WINDOW_SIZE}, saved)"
-						if should_save
-						else f"Standing not confirmed ({positives}/{STRICT_CONFIRMATION_WINDOW_SIZE}, latest={'Y' if last_strict_standing_confirmed else 'N'})"
-					)
-					status_color = (0, 180, 0) if should_save else (0, 0, 180)
-				else:
-					status_text = "Standing candidate" if live_standing_candidate else "No standing candidate"
-					status_color = (0, 200, 200) if live_standing_candidate else (0, 0, 180)
+				status_text = decision.status_text
+				status_color = decision.status_color
 				cv2.putText(
 					blurred_frame,
 					status_text,

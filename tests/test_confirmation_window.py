@@ -1,6 +1,6 @@
 from collections import deque
 
-from src.model.face_blur.face_blurrer import should_save_from_confirmation_window
+from src.model.face_blur.capture_decision import should_save_from_confirmation_window
 
 
 def test_does_not_save_until_window_is_full():
