@@ -35,4 +35,4 @@ url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = ["src/model"]

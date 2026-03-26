@@ -99,6 +99,46 @@ def save_split_files(
 
     return splits_dir
 
+
+def load_split_entries(raw_root: Path, split_name: str) -> List[str]:
+    """Load non-empty entries from a split file."""
+
+    split_path = raw_root / "splits" / f"{split_name}.txt"
+
+    if not split_path.exists():
+        raise FileNotFoundError(f"Split file not found: {split_path}")
+
+    return [line.strip() for line in split_path.read_text().splitlines() if line.strip()]
+
+
+def calculate_split_distribution(
+    train_files: List[str],
+    val_files: List[str],
+    test_files: List[str],
+) -> Dict[str, float]:
+    """Calculate current split distribution as ratios over total samples."""
+
+    total = len(train_files) + len(val_files) + len(test_files)
+
+    if total == 0:
+        raise ValueError("Cannot calculate split distribution for an empty split")
+
+    return {
+        "train": len(train_files) / total,
+        "val": len(val_files) / total,
+        "test": len(test_files) / total,
+    }
+
+
+def calculate_current_split_distribution(raw_root: Path) -> Dict[str, float]:
+    """Read split files from disk and return current train/val/test ratios."""
+
+    train_files = load_split_entries(raw_root, "train")
+    val_files = load_split_entries(raw_root, "val")
+    test_files = load_split_entries(raw_root, "test")
+
+    return calculate_split_distribution(train_files, val_files, test_files)
+
 def mask_path_from_image(masks_dir: Path, image_filename: str) -> Path:
     """
     Convert image filename to corresponding mask filename.

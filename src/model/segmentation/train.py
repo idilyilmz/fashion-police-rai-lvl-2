@@ -31,7 +31,15 @@ from training.config import get_split_ratios, load_config
 from training.trainer import log, train_loop
 from segmentation.model import get_model
 from dataset import PeopleClothingDataset
-from dataset_splitter import compute_pixel_distribution_9_classes, find_png_dirs, generate_split, save_split_files
+from dataset_splitter import (
+    calculate_current_split_distribution,
+    calculate_split_distribution,
+    compute_pixel_distribution_9_classes,
+    find_png_dirs,
+    generate_split,
+    load_split_entries,
+    save_split_files,
+)
 from augmentation.augmentations import get_train_transforms, get_val_transforms
 
 faulthandler.enable()
@@ -57,6 +65,16 @@ def ensure_splits_exist(
 
     if not force_regenerate and train_file.exists() and val_file.exists() and test_file.exists():
         log("Dataset splits already exist")
+        current_ratios = calculate_current_split_distribution(dataset_root)
+        train_entries = load_split_entries(dataset_root, "train")
+        val_entries = load_split_entries(dataset_root, "val")
+        test_entries = load_split_entries(dataset_root, "test")
+        log(
+            "Current split distribution: "
+            f"train={len(train_entries)} ({current_ratios['train']:.2%}), "
+            f"val={len(val_entries)} ({current_ratios['val']:.2%}), "
+            f"test={len(test_entries)} ({current_ratios['test']:.2%})"
+        )
         return
 
     log("Generating dataset splits")
@@ -83,6 +101,13 @@ def ensure_splits_exist(
     )
 
     save_split_files(dataset_root, train_files, val_files, test_files)
+    current_ratios = calculate_split_distribution(train_files, val_files, test_files)
+    log(
+        "Current split distribution: "
+        f"train={len(train_files)} ({current_ratios['train']:.2%}), "
+        f"val={len(val_files)} ({current_ratios['val']:.2%}), "
+        f"test={len(test_files)} ({current_ratios['test']:.2%})"
+    )
     log("Dataset splits generated")
 
 def collate_batch(batch):
