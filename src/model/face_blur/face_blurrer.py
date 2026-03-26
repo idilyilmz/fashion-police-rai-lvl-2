@@ -10,7 +10,7 @@ from typing import Optional, Union
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer
+from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer, verify_no_faces_recognized
 
 def get_face_areas(model, np_image) -> list:
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
@@ -107,6 +107,7 @@ class WebcamStream:
 		if self.capture:
 			self.capture.release()
 		cv2.destroyAllWindows()
+		verify_no_faces_recognized(self.model)
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Live face blur for webcam/stream input.")
