@@ -40,3 +40,19 @@ door elk persoon in een filmpje een uniek ID te geven zorg je ervoor dat er geen
 
 - moeilijker om te implementeren in de pipeline
 - meer performance impact door gebruik van een tracking model
+
+### feature based filtering
+
+door een combinatie van tijd en kenmerken van kleding te gebruiken kan de dataset dubbele personen filteren
+
+#### voordelen
+
+- werkt zonder tracking
+- kan over langere tijd zorgen dat dezelfde personen op 1 dag gefilterd worden
+
+#### nadelen
+
+- extra complex
+- moeilijk betrouwbaar te krijgen
+- zwaar voor performance
+
