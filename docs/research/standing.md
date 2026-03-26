@@ -32,3 +32,21 @@ Voor dit onderzoek zijn technieken bekeken zoals **object detection**, **croppin
 
 - OpenPose GitHub  
   https://github.com/CMU-Perceptual-Computing-Lab/openpose
+
+## Implementatie in dit project
+De huidige implementatie gebruikt een lichte, realtime aanpak in de bestaande frame-pipeline:
+- persoonsdetectie met OpenCV HOG person detector;
+- classificatie als **staand** met pose keypoints (MediaPipe Pose) op gedetecteerde personen;
+- fallback naar bounding box houding-heuristiek wanneer pose-landmarks niet betrouwbaar beschikbaar zijn;
+- alleen frames met minimaal 1 staande persoon worden opgeslagen.
+
+Integratiepunten:
+- `src/model/face_blur/standing_filter.py` voor detectie + standing-check;
+- `src/model/face_blur/face_blurrer.py` voor realtime webcam filtering;
+- `src/model/face_blur/file_processor.py` voor filtering van video-samples.
+
+Testscenario's zijn toegevoegd voor:
+- standing;
+- sitting;
+- lying;
+- empty frame.
