@@ -56,3 +56,16 @@ door een combinatie van tijd en kenmerken van kleding te gebruiken kan de datase
 - moeilijk betrouwbaar te krijgen
 - zwaar voor performance
 
+## beste oplossing
+
+De beste oplossing binnen deze pipeline is een combinatie van tracking met een tijd-gebaseerde limiter.
+
+Tracking zorgt ervoor dat dezelfde persoon over meerdere frames herkend kan worden door middel van een uniek ID.
+Hierdoor kan het model bepalen welke samples bij dezelfde persoon horen, in plaats van aannames te maken op basis van tijd alleen. Dit voorkomt dat verschillende personen onterecht gefilterd worden.
+
+Door een tijd-gebaseerde limiter toe te voegen (bijvoorbeeld maximaal 1 sample per persoon per X seconden), wordt het aantal opgeslagen samples per persoon verder beperkt zonder belangrijke variatie te verliezen.
+Dit zorgt ervoor dat een persoon die langere tijd in beeld blijft niet tientallen of honderden keren in de dataset terechtkomt.
+
+Deze combinatie kan een goede balans geven en werken met bijvoorbeeld yolo, wat nu al in de pipeline moet runnen voor cropping van personen. 
+Tracking zorgt voor betrouwbare identificatie van personen, terwijl de tijdslimiet voorkomt dat er alsnog te veel vergelijkbare samples worden opgeslagen. 
+In vergelijking met feature-based filtering is deze aanpak minder complex en beter afgestemd op een video-gebaseerde pipeline.
