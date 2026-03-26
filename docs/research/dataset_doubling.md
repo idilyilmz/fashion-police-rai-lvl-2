@@ -26,3 +26,17 @@ door maximaal 1 keer per X aantal seconden of minuten een foto op te slaan kan h
 
 - filtert geen personen die langer dan X aantal tijd blijft staan voor de camera
 - filtert veel nieuwe personen ook uit de dataset
+
+### filter met tracking
+
+door elk persoon in een filmpje een uniek ID te geven zorg je ervoor dat er geen fotos in de dataset komen van personen met hetzelfe ID.
+
+#### voordelen
+
+- hoge nauwkeurigheid in onderscheid tussen personen
+- werkt goed in een pipeline die met videobeeld werkt
+
+#### nadelen
+
+- moeilijker om te implementeren in de pipeline
+- meer performance impact door gebruik van een tracking model
