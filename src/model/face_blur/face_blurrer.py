@@ -11,15 +11,9 @@ from typing import Optional, Union
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-try:
-	from .face_recognizer import detect_face_area_and_landmarks
-	from .standing_filter import detect_people_bboxes, get_setup_quality_info
-	from .capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
-except ImportError:
-	from face_recognizer import detect_face_area_and_landmarks
-	from standing_filter import detect_people_bboxes, get_setup_quality_info
-	from capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
-
+from face_recognizer import detect_face_area_and_landmarks
+from standing_filter import detect_people_bboxes, get_setup_quality_info
+from capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
 # ========== Frame filtering configuration ==========
 # Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
 # These are tunable parameters - adjust for your use case:
