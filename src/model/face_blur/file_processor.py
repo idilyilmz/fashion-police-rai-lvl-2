@@ -17,6 +17,13 @@ VIDEO_START_SECOND = 0
 FRAME_INDEX_PADDING = 4
 FOLDER_ITERATION_START = 1
 
+MODEL = None
+def get_model():
+	global MODEL
+	if MODEL is None:
+		MODEL = get_face_analyzer()
+	return MODEL
+
 def select_path() -> Path:
 	root = Tk()
 	root.withdraw()
@@ -34,9 +41,11 @@ def select_path() -> Path:
 
 	if selected_path.is_dir():
 		process_folder(selected_path)
-		return selected_path
-	
-	determine_file_type(selected_path)
+	else:
+		determine_file_type(selected_path)
+		
+	verify_no_faces_recognized(get_model())
+
 	return selected_path
 
 	
@@ -50,6 +59,7 @@ def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 		if raise_on_unsupported:
 			raise SystemExit(f"Unsupported file type: {extension}")
 		print(f"Skipping unsupported file: {selected_path.name}")
+
 
 	return selected_path
 

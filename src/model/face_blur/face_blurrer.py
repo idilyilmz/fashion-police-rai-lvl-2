@@ -31,9 +31,13 @@ SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set Tr
 REVIEW_OUTPUT_DIR = "face_blur_review_frames"
 
 
-def blur_face(file_path: Path, np_image, save_frame_to_disk: bool = True):
+def get_face_areas(model, np_image) -> list:
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
-	_, face_areas, _ = detect_face_area_and_landmarks(rgb_image)
+	_, face_areas, _ = detect_face_area_and_landmarks(model, rgb_image)
+	return face_areas
+
+def apply_blur(np_image, face_areas: list, file_path: Path, save_frame_to_disk: bool = True):
+	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
 	image = Image.fromarray(rgb_image)
 	image_censor = ImageDraw.Draw(image)
 
@@ -65,12 +69,17 @@ class WebcamStream:
 		self.capture = None
 		self._writer = None
 		self._fps: float = 30.0
+		self._processed_frames_per_second = 50
+		self.model = get_face_analyzer()
 
 	def start_stream(self, max_seconds: Optional[float] = None):
 		"""Open the camera and start reading frames in a loop.""" 
 		self.capture = cv2.VideoCapture(self.camera_source)
 		if not self.capture.isOpened():
 			raise SystemExit("Unable to open camera source.")
+			
+		self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+		self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 			
 		fps = self.capture.get(cv2.CAP_PROP_FPS)
 		self._fps = fps if fps and fps > 0 else 30.0
@@ -86,6 +95,7 @@ class WebcamStream:
 					print(f"Reached {max_seconds:.1f}s. Stopping.")
 					break
 				
+				# Continually read frames from the buffer so it doesn't get stale
 				ret, frame = self.capture.read()
 				if not ret:
 					print("Failed to grab frame.")
@@ -165,7 +175,7 @@ class WebcamStream:
 						print(f"Skipped sampled frame: standing not confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
 					next_save_time = now + SAVE_INTERVAL_SECONDS
 
-				if cv2.waitKey(1) & 0xFF == ord("q"):
+				if cv2.waitKey(30) & 0xFF == ord("q"):
 					break
 				
 		except KeyboardInterrupt:
@@ -180,11 +190,12 @@ class WebcamStream:
 		if self.capture:
 			self.capture.release()
 		cv2.destroyAllWindows()
+		verify_no_faces_recognized(self.model)
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Live face blur for webcam/stream input.")
-	parser.add_argument("--source", default="0")
-	parser.add_argument("--max-seconds", type=float, default=None)
+	parser.add_argument("--source", default="0", help="Camera source index or path.")
+	parser.add_argument("--max-seconds", type=float, default=None, help="Stop after N seconds.")
 	args = parser.parse_args()
 	
 	source = int(args.source) if args.source.isdigit() else args.source
