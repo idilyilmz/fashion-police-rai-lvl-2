@@ -22,6 +22,12 @@ Stappen om in te loggen:
 3. scp -r temp_copy/* police@Police:~/Documents/Fashion_Police (Check of alles wat je niet wilt overzetten niet in de temp_copy folder zit voor je deze command runt)
 4. Vul het wachtwoord in
 
+## Draai het project op de Pi
+
+1. cd Documents/Fashion_Police
+2. source .venv/bin/activate
+3. python3 {de file die je wilt testen}
+
 ## Pi gebruiken op school
 
 De Pi is momenteel verbonden met een mobiele hotspot. Dit is hoe wij de komende tijd verbinden en developen met de Pi.
