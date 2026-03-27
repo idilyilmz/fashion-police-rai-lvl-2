@@ -18,8 +18,8 @@ Stappen om in te loggen:
 ## Zet het project op de Pi
 
 1. cd naar de folder waar de repo in staat
-2. robocopy studio-rai-group-project-HX1R temp_copy /E `/XD .venv __pycache__ dataset .gitlab .pytest_cache .git docs checkpoints` (Als er een nieuwe versie van de modellen is, haal dan checkpoints weg uit de command, dan wordt deze ook overgezet.)
-3. scp -r temp_copy police@Police:~/Documents/
+2. robocopy studio-rai-group-project-HX1R temp_copy /E `/XD .venv __pycache__ dataset .gitlab .pytest_cache .git docs retrospective experiments checkpoints` (Als er een nieuwe versie van de modellen is, haal dan checkpoints weg uit de command, dan wordt deze ook overgezet.)
+3. scp -r temp_copy/* police@Police:~/Documents/Fashion_Police (Check of alles wat je niet wilt overzetten niet in de temp_copy folder zit voor je deze command runt)
 4. Vul het wachtwoord in
 
 ## Pi gebruiken op school
