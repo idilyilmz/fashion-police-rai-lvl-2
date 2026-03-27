@@ -1,4 +1,5 @@
 from datetime import date
+from collections import deque
 
 import numpy as np
 import argparse
@@ -10,7 +11,19 @@ from typing import Optional, Union
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer, verify_no_faces_recognized
+from face_recognizer import detect_face_area_and_landmarks
+from standing_filter import detect_people_bboxes, get_setup_quality_info
+from capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
+# ========== Frame filtering configuration ==========
+# Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
+# These are tunable parameters - adjust for your use case:
+STRICT_CONFIRMATION_WINDOW_SIZE = 4  # Keep last 4 strict evaluations
+STRICT_CONFIRMATION_MIN_POSITIVES = 2  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
+STRICT_EVALUATION_INTERVAL_SECONDS = 0.25  # Check strict mode every 250ms
+SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
+SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
+REVIEW_OUTPUT_DIR = "face_blur_review_frames"
+
 
 def get_face_areas(model, np_image) -> list:
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
@@ -32,6 +45,15 @@ def apply_blur(np_image, face_areas: list, file_path: Path, save_frame_to_disk: 
 		image.save(output_path)
 
 	return cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
+
+
+def save_review_frame(np_image, frame_name: str, subfolder: str = "raw"):
+	"""Save sampled frames for later manual review of correct/incorrect decisions."""
+
+	output_dir = Path(__file__).resolve().parents[3] / REVIEW_OUTPUT_DIR / subfolder
+	output_dir.mkdir(parents=True, exist_ok=True)
+	output_path = output_dir / f"{frame_name}.png"
+	cv2.imwrite(str(output_path), np_image)
 
 class WebcamStream:
 	"""Captures a webcam or video stream and applies real-time face blurring to every frame."""
@@ -57,9 +79,10 @@ class WebcamStream:
 		self._fps = fps if fps and fps > 0 else 30.0
 					
 		start_time = time.monotonic()
-		next_process_time = start_time
-		last_processed_frame = None
-		
+		next_save_time = start_time
+		next_strict_eval_time = start_time
+		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
+		last_strict_standing_confirmed = False
 		try:
 			while True:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
@@ -73,24 +96,78 @@ class WebcamStream:
 					break
 
 				now = time.monotonic()
-				
-				# Only process and update the visual N times per second
-				if now >= next_process_time or last_processed_frame is None:
-					face_areas = get_face_areas(self.model, frame)
-					
-					current_time_str = time.strftime("%d-%m-%Y - %H;%M;%S")
-					
-					last_processed_frame = apply_blur(
-						frame,
-						face_areas,
-						Path(f"Live_Video_{current_time_str}"),
-						save_frame_to_disk=True,  # Save the frame to disk
-					)
-					
-					next_process_time = now + (1.0 / self._processed_frames_per_second)
+				should_sample_frame = now >= next_save_time
+				should_run_strict_eval = now >= next_strict_eval_time
+				detections = detect_people_bboxes(frame)
+				setup_info = get_setup_quality_info(frame, detections=detections)
 
-				# Always show the static, safely blurred image from the last successful check
-				cv2.imshow("Face Blur Preview", last_processed_frame)
+				decision = evaluate_capture_decision(
+					frame=frame,
+					detections=detections,
+					confirmation_history=strict_confirmation_history,
+					should_sample_frame=should_sample_frame,
+					should_run_strict_eval=should_run_strict_eval,
+					last_strict_standing_confirmed=last_strict_standing_confirmed,
+					window_size=STRICT_CONFIRMATION_WINDOW_SIZE,
+					min_positives=STRICT_CONFIRMATION_MIN_POSITIVES,
+				)
+				last_strict_standing_confirmed = decision.last_strict_standing_confirmed
+				if should_run_strict_eval:
+					next_strict_eval_time = now + STRICT_EVALUATION_INTERVAL_SECONDS
+
+				should_save = decision.should_save
+				sample_name = f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"
+				blurred_frame = blur_face(
+					Path(sample_name),
+					frame,
+					save_frame_to_disk=should_save,
+				)
+
+				if should_sample_frame and SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
+					decision_tag = "saved" if should_save else "skipped"
+					setup_tag = "setup_ok" if setup_info["setup_ok"] else "setup_adjust"
+					review_name = f"{sample_name}_{decision_tag}_{setup_tag}"
+					save_review_frame(frame, review_name, subfolder="raw")
+					save_review_frame(blurred_frame, review_name, subfolder="preview")
+
+				status_text = decision.status_text
+				status_color = decision.status_color
+				cv2.putText(
+					blurred_frame,
+					status_text,
+					(12, 28),
+					cv2.FONT_HERSHEY_SIMPLEX,
+					0.7,
+					status_color,
+					2,
+					cv2.LINE_AA,
+				)
+
+				setup_text = (
+					f"Setup: {'OK' if setup_info['setup_ok'] else 'Adjust'} | "
+					f"people={setup_info['person_count']} "
+					f"h={setup_info['max_height_ratio']:.2f}/{setup_info['required_min_height_ratio']:.2f} "
+					f"b={setup_info['max_bottom_ratio']:.2f}/{setup_info['required_min_bottom_ratio']:.2f}"
+				)
+				setup_color = (0, 180, 0) if setup_info["setup_ok"] else (0, 140, 255)
+				cv2.putText(
+					blurred_frame,
+					setup_text,
+					(12, 58),
+					cv2.FONT_HERSHEY_SIMPLEX,
+					0.6,
+					setup_color,
+					2,
+					cv2.LINE_AA,
+				)
+				cv2.imshow("Face Blur Preview", blurred_frame)
+
+				if should_sample_frame:
+					if should_save:
+						print(f"Saved sampled frame: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
+					else:
+						print(f"Skipped sampled frame: standing not confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
+					next_save_time = now + SAVE_INTERVAL_SECONDS
 
 				if cv2.waitKey(30) & 0xFF == ord("q"):
 					break
