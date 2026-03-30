@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 
 from face_blurrer import blur_face
+from face_recognizer import get_face_analyzer, verify_no_faces_recognized
 from standing_filter import frame_has_standing_person
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
