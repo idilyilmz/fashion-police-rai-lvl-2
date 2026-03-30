@@ -11,7 +11,7 @@ from typing import Optional, Union
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-from face_recognizer import detect_face_area_and_landmarks
+from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer, verify_no_faces_recognized
 from standing_filter import detect_people_bboxes, get_setup_quality_info
 from capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
 # ========== Frame filtering configuration ==========
@@ -117,9 +117,10 @@ class WebcamStream:
 
 				should_save = decision.should_save
 				sample_name = f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"
-				blurred_frame = blur_face(
-					Path(sample_name),
+				blurred_frame = apply_blur(
 					frame,
+					detections,
+					Path(sample_name),
 					save_frame_to_disk=should_save,
 				)
 
