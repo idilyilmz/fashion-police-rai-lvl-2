@@ -87,6 +87,8 @@ def detect_people_with_yolo(
     model_name: str = "yolo11n.pt",
     confidence: float = 0.25,
     device: str | None = None,
+    use_tracking: bool = True,
+    tracker_config: str = "bytetrack.yaml",
 ) -> list[dict[str, Any]]:
     """Run YOLO person detection on a frame.
 
@@ -95,6 +97,9 @@ def detect_people_with_yolo(
         model_name: YOLO model name or path (for example "yolo11n.pt").
         confidence: Confidence threshold for detections.
         device: Optional device override (for example "cpu" or "cuda:0").
+        use_tracking: When True, run YOLO in tracking mode to populate
+            per-person tracking ids across frames.
+        tracker_config: Tracker config name/path used by YOLO tracking.
 
     Returns:
         A list of detection dictionaries with keys:
@@ -103,13 +108,24 @@ def detect_people_with_yolo(
     """
 
     model = _get_yolo_model(model_name)
-    predictions = model.predict(
-        source=frame,
-        conf=confidence,
-        classes=[0],  # COCO class 0 = person
-        device=device,
-        verbose=False,
-    )
+    if use_tracking:
+        predictions = model.track(
+            source=frame,
+            conf=confidence,
+            classes=[0],  # COCO class 0 = person
+            device=device,
+            verbose=False,
+            persist=True,
+            tracker=tracker_config,
+        )
+    else:
+        predictions = model.predict(
+            source=frame,
+            conf=confidence,
+            classes=[0],  # COCO class 0 = person
+            device=device,
+            verbose=False,
+        )
 
     if not predictions:
         return []
@@ -182,6 +198,8 @@ def extract_person_samples_with_yolo(
     confidence: float = 0.25,
     device: str | None = None,
     overlap_iou_threshold: float = 0.3,
+    use_tracking: bool = True,
+    tracker_config: str = "bytetrack.yaml",
 ) -> list[PersonSample]:
     """Detect persons with YOLO and return person samples.
 
@@ -193,6 +211,9 @@ def extract_person_samples_with_yolo(
         device: Optional device override (for example "cpu" or "cuda:0").
         overlap_iou_threshold: Maximum allowed IoU overlap with another
             detection for a crop to be kept.
+        use_tracking: When True, use YOLO tracking mode to request
+            tracking ids for detections.
+        tracker_config: Tracker config name/path used when tracking is enabled.
 
     Returns:
         A list of PersonSample objects for detected people.
@@ -203,6 +224,8 @@ def extract_person_samples_with_yolo(
         model_name=model_name,
         confidence=confidence,
         device=device,
+        use_tracking=use_tracking,
+        tracker_config=tracker_config,
     )
 
     filtered_detections, _ = filter_detections_by_overlap(
@@ -279,6 +302,8 @@ def extract_person_samples_from_image_path(
     confidence: float = 0.25,
     device: str | None = None,
     overlap_iou_threshold: float = 0.3,
+    use_tracking: bool = True,
+    tracker_config: str = "bytetrack.yaml",
 ) -> list[PersonSample]:
     """Load an image from disk and extract person samples with YOLO.
 
@@ -290,6 +315,9 @@ def extract_person_samples_from_image_path(
         device: Optional device override (for example "cpu" or "cuda:0").
         overlap_iou_threshold: Maximum allowed IoU overlap with another
             detection for a crop to be kept.
+        use_tracking: When True, use YOLO tracking mode to request
+            tracking ids for detections.
+        tracker_config: Tracker config name/path used when tracking is enabled.
 
     Returns:
         A list of PersonSample objects for detected people in the image.
@@ -304,6 +332,8 @@ def extract_person_samples_from_image_path(
         confidence=confidence,
         device=device,
         overlap_iou_threshold=overlap_iou_threshold,
+        use_tracking=use_tracking,
+        tracker_config=tracker_config,
     )
 
 

@@ -5,6 +5,8 @@ image: image.png
 model: yolo11n.pt
 conf: 0.25
 device: cpu
+use_tracking: true
+tracker_config: bytetrack.yaml
 output_dir: outputs/person_crops
 overlap_iou_threshold: 0.05
 sample_cooldown_seconds: 0

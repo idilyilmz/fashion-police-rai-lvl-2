@@ -25,6 +25,18 @@ from src.model.utils.person_extraction import (
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "person_extraction.yaml"
 
 
+def _as_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes", "y", "on"}:
+            return True
+        if normalized in {"false", "0", "no", "n", "off"}:
+            return False
+    return bool(value)
+
+
 def _load_config(config_path: Path) -> dict[str, Any]:
     """Load extraction settings from a YAML file."""
 
@@ -75,6 +87,8 @@ def _resolve_settings(args: argparse.Namespace, config: dict[str, Any]) -> dict[
         "model": str(pick("model", args.model, "yolo11n.pt")),
         "conf": float(pick("conf", args.conf, 0.25)),
         "device": pick("device", args.device, None),
+        "use_tracking": _as_bool(pick("use_tracking", args.use_tracking, True)),
+        "tracker_config": str(pick("tracker_config", args.tracker_config, "bytetrack.yaml")),
         "output_dir": output_dir,
         "overlap_iou_threshold": float(
             pick("overlap_iou_threshold", args.overlap_iou_threshold, 0.3)
@@ -165,6 +179,24 @@ def parse_args() -> argparse.Namespace:
         help="Optional override for device, for example cpu or cuda:0.",
     )
     parser.add_argument(
+        "--use-tracking",
+        dest="use_tracking",
+        action="store_true",
+        default=None,
+        help="Enable YOLO tracking mode to request tracking ids.",
+    )
+    parser.add_argument(
+        "--no-use-tracking",
+        dest="use_tracking",
+        action="store_false",
+        help="Disable YOLO tracking mode and use plain detection.",
+    )
+    parser.add_argument(
+        "--tracker-config",
+        default=None,
+        help="Optional override for YOLO tracker config (for example bytetrack.yaml).",
+    )
+    parser.add_argument(
         "--output-dir",
         type=Path,
         default=None,
@@ -213,6 +245,8 @@ def main() -> int:
     model_name: str = settings["model"]
     confidence: float = settings["conf"]
     device: str | None = settings["device"]
+    use_tracking: bool = settings["use_tracking"]
+    tracker_config: str = settings["tracker_config"]
     output_dir: Path = settings["output_dir"]
     overlap_iou_threshold: float = settings["overlap_iou_threshold"]
     sample_cooldown_seconds: float = settings["sample_cooldown_seconds"]
@@ -228,6 +262,8 @@ def main() -> int:
         model_name=model_name,
         confidence=confidence,
         device=device,
+        use_tracking=use_tracking,
+        tracker_config=tracker_config,
     )
 
     filtered_detections, overlap_reports = filter_detections_by_overlap(
@@ -260,6 +296,9 @@ def main() -> int:
     print(f"Raw detections: {len(detections)}")
     print(f"Config file: {args.config}")
     print(f"Input image: {image_path}")
+    print(f"Use tracking: {use_tracking}")
+    if use_tracking:
+        print(f"Tracker config: {tracker_config}")
     print(f"Overlap IoU threshold: {overlap_iou_threshold:.2f}")
     print(f"Per-person cooldown (seconds): {sample_cooldown_seconds:.2f}")
     print(f"Rejected due to overlap/crossing: {rejected_count}")
