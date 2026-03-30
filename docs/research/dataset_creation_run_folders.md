@@ -9,12 +9,12 @@ Ik heb besloten om dit te doen in een nieuwe folder, de **dataset_creation_runs*
 ```text
 dataset_creation_runs/
 ├── dataset_creation_run_2026-03-30 - 12-00-00/
-│   ├── foto_1.jpg
-│   ├── foto_2.jpg
+│   ├── Live Video - 2026-03-30 - 12-00-00
+│   ├── Live Video - 2026-03-30 - 12-00-02
 │   └── ...
 ├── dataset_creation_run_2026-03-31 - 15-30-00/
-│   ├── foto_1.jpg
-│   ├── foto_2.jpg
+│   ├── Live Video - 2026-03-31 - 15-30-00
+│   ├── Live Video - 2026-03-31 - 15-30-02
 │   └── ...
 └── ...
 ```
