@@ -33,7 +33,7 @@ def get_face_areas(model, np_image) -> list:
 	_, face_areas, _ = detect_face_area_and_landmarks(model, rgb_image)
 	return face_areas
 
-def apply_blur(np_image, face_areas: list, file_path: Path, save_frame_to_disk: bool = True):
+def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path,save_frame_to_disk: bool = True):
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
 	image = Image.fromarray(rgb_image)
 	image_censor = ImageDraw.Draw(image)
@@ -42,11 +42,7 @@ def apply_blur(np_image, face_areas: list, file_path: Path, save_frame_to_disk: 
 		image_censor.rectangle([(left, top), (right, bottom)], fill="black")
 
 	if save_frame_to_disk:
-		dataset_creation_runs_path = Path(__file__).resolve().parents[3] / DATASET_CREATION_RUNS_FOLDER
-		dataset_creation_runs_path.mkdir(parents=True, exist_ok=True)
-		dataset_creation_run_with_timestamp = dataset_creation_runs_path / f"dataset_creation_run_{int(time.time())}"
-		dataset_creation_run_with_timestamp.mkdir(parents=True, exist_ok=True)
-		output_path = dataset_creation_run_with_timestamp / f"{file_path.stem}_blurred.png"
+		output_path = output_dir / f"{file_path.stem}_blurred.png"
 		image.save(output_path)
 
 	return cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
@@ -88,6 +84,12 @@ class WebcamStream:
 		next_strict_eval_time = start_time
 		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
 		last_strict_standing_confirmed = False
+		
+		dataset_creation_runs_path = Path(__file__).resolve().parents[3] / DATASET_CREATION_RUNS_FOLDER
+		dataset_creation_runs_path.mkdir(parents=True, exist_ok=True)
+		run_output_dir = dataset_creation_runs_path / f"dataset_creation_run_{format(date.today())} - {time.strftime('%H-%M-%S')}"
+		run_output_dir.mkdir(parents=True, exist_ok=True)
+		
 		try:
 			while True:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
@@ -126,7 +128,8 @@ class WebcamStream:
 					frame,
 					detections,
 					Path(sample_name),
-					save_frame_to_disk=should_save,
+					output_dir=run_output_dir,
+					save_frame_to_disk=should_save
 				)
 
 				if should_sample_frame and SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
