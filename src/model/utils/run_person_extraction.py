@@ -79,6 +79,9 @@ def _resolve_settings(args: argparse.Namespace, config: dict[str, Any]) -> dict[
         "overlap_iou_threshold": float(
             pick("overlap_iou_threshold", args.overlap_iou_threshold, 0.3)
         ),
+        "sample_cooldown_seconds": float(
+            pick("sample_cooldown_seconds", args.sample_cooldown_seconds, 0.0)
+        ),
         "metadata_file": metadata_file,
         "debug_image_path": debug_image_path,
         "source": str(pick("source", None, "config")),
@@ -180,6 +183,12 @@ def parse_args() -> argparse.Namespace:
         help="Optional override for metadata JSONL path.",
     )
     parser.add_argument(
+        "--sample-cooldown-seconds",
+        type=float,
+        default=None,
+        help="Optional override for per-tracking-id sample cooldown in seconds.",
+    )
+    parser.add_argument(
         "--debug-image-path",
         type=Path,
         default=None,
@@ -206,6 +215,7 @@ def main() -> int:
     device: str | None = settings["device"]
     output_dir: Path = settings["output_dir"]
     overlap_iou_threshold: float = settings["overlap_iou_threshold"]
+    sample_cooldown_seconds: float = settings["sample_cooldown_seconds"]
     metadata_file: Path | None = settings["metadata_file"]
     debug_image_path: Path | None = settings["debug_image_path"]
     source: str = settings["source"]
@@ -251,6 +261,7 @@ def main() -> int:
     print(f"Config file: {args.config}")
     print(f"Input image: {image_path}")
     print(f"Overlap IoU threshold: {overlap_iou_threshold:.2f}")
+    print(f"Per-person cooldown (seconds): {sample_cooldown_seconds:.2f}")
     print(f"Rejected due to overlap/crossing: {rejected_count}")
     if overlap_reports:
         print("Overlaps found (pair -> IoU, crossing):")
@@ -276,6 +287,7 @@ def main() -> int:
         default_source=source,
         metadata_path=metadata_file,
         default_timestamp=timestamp,
+        sample_cooldown_seconds=sample_cooldown_seconds,
     )
 
     print(f"Saved crops: {len(records)} -> {output_dir}")

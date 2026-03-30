@@ -320,6 +320,61 @@ def _build_sample_id(
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
 
 
+def _parse_iso8601_timestamp(value: str) -> datetime | None:
+    """Parse an ISO-8601 timestamp value into an aware UTC datetime."""
+
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+
+    return parsed.astimezone(timezone.utc)
+
+
+def _load_last_saved_timestamps(
+    metadata_file: Path,
+) -> dict[int, datetime]:
+    """Load the latest saved timestamp per tracking id from metadata JSONL."""
+
+    if not metadata_file.exists():
+        return {}
+
+    last_seen: dict[int, datetime] = {}
+    with metadata_file.open("r", encoding="utf-8") as f:
+        for line in f:
+            raw = line.strip()
+            if not raw:
+                continue
+
+            try:
+                record = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+
+            tracking_id_raw = record.get("tracking_id")
+            timestamp_raw = record.get("timestamp")
+            if tracking_id_raw is None or not isinstance(timestamp_raw, str):
+                continue
+
+            try:
+                tracking_id = int(tracking_id_raw)
+            except (TypeError, ValueError):
+                continue
+
+            parsed_timestamp = _parse_iso8601_timestamp(timestamp_raw)
+            if parsed_timestamp is None:
+                continue
+
+            previous = last_seen.get(tracking_id)
+            if previous is None or parsed_timestamp > previous:
+                last_seen[tracking_id] = parsed_timestamp
+
+    return last_seen
+
+
 def persist_person_samples(
     samples: list[PersonSample],
     output_dir: str | Path,
@@ -327,6 +382,7 @@ def persist_person_samples(
     default_source: str,
     metadata_path: str | Path | None = None,
     default_timestamp: str | None = None,
+    sample_cooldown_seconds: float = 0.0,
 ) -> tuple[list[dict[str, Any]], Path]:
     """Save person crops and write metadata records to a JSONL file.
 
@@ -337,6 +393,8 @@ def persist_person_samples(
         default_source: Fallback source value for metadata records.
         metadata_path: Optional custom JSONL metadata file path.
         default_timestamp: Optional fallback timestamp in ISO-8601 format.
+        sample_cooldown_seconds: Minimum time between saved samples for the
+            same tracking_id. Set to 0 to disable this limiter.
 
     Returns:
         A tuple with:
@@ -357,6 +415,8 @@ def persist_person_samples(
         default_timestamp = datetime.now(timezone.utc).isoformat()
 
     records: list[dict[str, Any]] = []
+    cooldown_seconds = max(0.0, float(sample_cooldown_seconds))
+    last_saved_per_tracking_id = _load_last_saved_timestamps(metadata_file)
 
     for idx, sample in enumerate(samples, start=1):
         crop = sample.cropped_image
@@ -365,6 +425,19 @@ def persist_person_samples(
 
         source = str((sample.metadata or {}).get("source", default_source))
         timestamp = str((sample.metadata or {}).get("timestamp", default_timestamp))
+        parsed_timestamp = _parse_iso8601_timestamp(timestamp)
+
+        if (
+            cooldown_seconds > 0.0
+            and sample.tracking_id is not None
+            and parsed_timestamp is not None
+        ):
+            previous_timestamp = last_saved_per_tracking_id.get(sample.tracking_id)
+            if previous_timestamp is not None:
+                delta_seconds = (parsed_timestamp - previous_timestamp).total_seconds()
+                if delta_seconds < cooldown_seconds:
+                    continue
+
         sample_id = _build_sample_id(
             image_stem=image_stem,
             index=idx,
@@ -386,6 +459,9 @@ def persist_person_samples(
             "bbox": list(sample.bounding_box),
         }
         records.append(record)
+
+        if sample.tracking_id is not None and parsed_timestamp is not None:
+            last_saved_per_tracking_id[sample.tracking_id] = parsed_timestamp
 
     if records:
         with metadata_file.open("a", encoding="utf-8") as f:

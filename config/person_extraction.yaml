@@ -7,6 +7,7 @@ conf: 0.25
 device: cpu
 output_dir: outputs/person_crops
 overlap_iou_threshold: 0.05
+sample_cooldown_seconds: 0
 debug_image_path: outputs/debug/my_frame.png
 # metadata_file: outputs/person_crops/metadata.jsonl
 source: config
