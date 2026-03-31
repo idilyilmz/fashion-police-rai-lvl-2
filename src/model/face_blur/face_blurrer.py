@@ -26,7 +26,7 @@ from src.model.face_blur.capture_decision import evaluate_capture_decision, shou
 # Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
 # These are tunable parameters - adjust for your use case:
 STRICT_CONFIRMATION_WINDOW_SIZE = 4  # Keep last 4 strict evaluations
-STRICT_CONFIRMATION_MIN_POSITIVES = 0  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
+STRICT_CONFIRMATION_MIN_POSITIVES = 2  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
 STRICT_EVALUATION_INTERVAL_SECONDS = 0.25  # Check strict mode every 250ms
 SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
 SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
@@ -47,7 +47,10 @@ def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path,sav
 	image_censor = ImageDraw.Draw(image)
 
 	for left, top, right, bottom in face_areas:
-		image_censor.rectangle([(left, top), (right, bottom)], fill="black")
+		# Ensure coordinates are in the correct order for PIL
+		x0, x1 = min(left, right), max(left, right)
+		y0, y1 = min(top, bottom), max(top, bottom)
+		image_censor.rectangle([(x0, y0), (x1, y1)], fill="black")
 
 	if save_frame_to_disk:
 		output_path = output_dir / f"{file_path.stem}_blurred.png"
@@ -74,6 +77,7 @@ class WebcamStream:
 		self._fps: float = 30.0
 		self._processed_frames_per_second = 50
 		self.model = get_face_analyzer()
+		self.model_lock = threading.Lock()
 		self.latest_frame = None
 		self.stop_requested = False
 		self.current_frame_for_eval = None
@@ -138,8 +142,11 @@ class WebcamStream:
 				if should_save:
 					print(f"Saved sampled frame: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
 					
-					# Need to blur the frame for saving
-					face_areas = get_face_areas(self.model, frame)
+					# Need to blur the frame for saving. 
+					# Use the model lock to prevent the other thread from mutating the C++ model state concurrently
+					with self.model_lock:
+						face_areas = get_face_areas(self.model, frame)
+						
 					blurred_frame = apply_blur(frame, face_areas, Path(sample_name), output_dir=run_output_dir, save_frame_to_disk=True)
 					
 					if SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
@@ -199,7 +206,10 @@ class WebcamStream:
 				# Pass the raw frame down to the evaluation thread
 				self.current_frame_for_eval = frame
 
-				face_areas = get_face_areas(self.model, frame)
+				# Use the model lock so the C++ FaceDetectorYN isn't used by both threads at once
+				with self.model_lock:
+					face_areas = get_face_areas(self.model, frame)
+					
 				blurred_frame = apply_blur(
 					frame,
 					face_areas,
