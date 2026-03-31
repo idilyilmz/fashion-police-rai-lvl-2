@@ -30,18 +30,45 @@ def _normalize_detection(
     return bbox, tracking_id
 
 
+def is_valid_storage_candidate(
+    bbox: tuple[int, int, int, int],
+    min_width: int = 140,
+    min_height: int = 220,
+) -> bool:
+    """
+    Optie 1:
+    Filter kleine of verdachte detecties weg zodat deelstukken van een persoon
+    of randdetecties niet opgeslagen worden.
+    """
+    x1, y1, x2, y2 = bbox
+    width = x2 - x1
+    height = y2 - y1
+
+    if width <= 0 or height <= 0:
+        return False
+
+    if width < min_width:
+        return False
+
+    if height < min_height:
+        return False
+
+    return True
+
+
 def draw_detections(
     frame_bgr: np.ndarray,
     detections: list[dict[str, Any]],
     filtered_detections: list[dict[str, Any]],
-    already_saved_track_ids: set[int],
+    saved_track_ids: set[int],
+    stable_track_ids: set[int],
 ) -> np.ndarray:
     """
-    Draw detections on the frame.
-
-    Green  = accepted and not yet saved in current active track lifetime
-    Yellow = accepted but already saved for this active track
-    Red    = rejected due to overlap/crossing
+    Groen  = geldig en nieuw
+    Geel   = geldig maar al eerder opgeslagen
+    Oranje = geldig maar nog niet stabiel genoeg
+    Paars  = te klein / ongeldige opslagkandidaat
+    Rood   = afgewezen door overlapfilter
     """
     output = frame_bgr.copy()
 
@@ -62,13 +89,21 @@ def draw_detections(
         if not is_kept:
             color = (0, 0, 255)
             status = "REJECT"
+        elif not is_valid_storage_candidate(bbox):
+            color = (255, 0, 255)
+            status = "SMALL"
+        elif tracking_id is None:
+            color = (255, 255, 0)
+            status = "NOID"
+        elif tracking_id in saved_track_ids:
+            color = (0, 255, 255)
+            status = "SEEN"
+        elif tracking_id not in stable_track_ids:
+            color = (0, 165, 255)
+            status = "WAIT"
         else:
-            if tracking_id is not None and tracking_id in already_saved_track_ids:
-                color = (0, 255, 255)
-                status = "SEEN"
-            else:
-                color = (0, 255, 0)
-                status = "NEW"
+            color = (0, 255, 0)
+            status = "NEW"
 
         label = f"#{idx} {status} id={tracking_id}"
 
@@ -94,12 +129,18 @@ def draw_detections(
 
 def main() -> int:
     model_name = "yolo11n.pt"
-    confidence = 0.35
+    confidence = 0.45
     device = "cpu"
     use_tracking = True
     tracker_config = "bytetrack.yaml"
 
     overlap_iou_threshold = 0.3
+
+    # Optie 2:
+    # Een track moet eerst een paar frames stabiel bestaan voordat hij opgeslagen mag worden.
+    min_stable_frames_before_save = 8
+
+    # Als een track zo lang niet meer gezien is, mag hij later opnieuw als "nieuw" gelden.
     track_timeout_seconds = 5.0
 
     output_dir = PROJECT_ROOT / "outputs" / "camera_person_crops"
@@ -111,17 +152,20 @@ def main() -> int:
 
     print("Webcam gestart.")
     print("Automatische opslag staat aan.")
-    print("Een tracking ID wordt maar 1 keer opgeslagen zolang die actief blijft.")
-    print(f"Track timeout: {track_timeout_seconds:.1f} seconden.")
-    print("Alleen single-person crops zonder overlap worden opgeslagen.")
+    print("Optie 1 actief: minimale bbox-grootte.")
+    print("Optie 2 actief: track moet eerst stabiel bestaan.")
+    print("Een actieve track wordt maar 1 keer opgeslagen.")
     print("Druk op q om te stoppen.")
 
     saved_total = 0
 
-    # Track state
-    # laatste keer gezien per tracking_id
+    # Laatste tijdstip waarop een tracking ID gezien is
     last_seen_per_track_id: dict[int, float] = {}
-    # tracking_ids die al zijn opgeslagen in hun huidige 'actieve levensduur'
+
+    # Hoeveel opeenvolgende geldige frames een track gezien is
+    consecutive_valid_frames_per_track_id: dict[int, int] = {}
+
+    # Welke tracks al opgeslagen zijn in hun huidige actieve levensduur
     saved_track_ids: set[int] = set()
 
     try:
@@ -155,39 +199,68 @@ def main() -> int:
                 iou_threshold=overlap_iou_threshold,
             )
 
-            # Update 'last seen' alleen voor detections die overlapfilter overleefd hebben
-            current_track_ids: set[int] = set()
+            # Eerst tracks updaten die na overlapfilter nog over zijn
+            valid_track_ids_seen_now: set[int] = set()
+
             for detection in filtered_detections:
-                _, tracking_id = _normalize_detection(detection)
+                bbox, tracking_id = _normalize_detection(detection)
+
                 if tracking_id is None:
                     continue
-                current_track_ids.add(tracking_id)
-                last_seen_per_track_id[tracking_id] = now_monotonic
 
-            # Verwijder verlopen tracks zodat ze later opnieuw opgeslagen mogen worden
+                if not is_valid_storage_candidate(bbox):
+                    continue
+
+                valid_track_ids_seen_now.add(tracking_id)
+                last_seen_per_track_id[tracking_id] = now_monotonic
+                consecutive_valid_frames_per_track_id[tracking_id] = (
+                    consecutive_valid_frames_per_track_id.get(tracking_id, 0) + 1
+                )
+
+            # Verlopen tracks opruimen
             expired_track_ids: list[int] = []
             for tracking_id, last_seen_time in list(last_seen_per_track_id.items()):
                 if now_monotonic - last_seen_time > track_timeout_seconds:
                     expired_track_ids.append(tracking_id)
 
             for tracking_id in expired_track_ids:
-                del last_seen_per_track_id[tracking_id]
+                last_seen_per_track_id.pop(tracking_id, None)
+                consecutive_valid_frames_per_track_id.pop(tracking_id, None)
                 saved_track_ids.discard(tracking_id)
 
-            # Selecteer alleen nieuwe tracks die nog niet opgeslagen zijn
+            # Tracks die stabiel genoeg zijn om opgeslagen te mogen worden
+            stable_track_ids: set[int] = {
+                tracking_id
+                for tracking_id, frame_count in consecutive_valid_frames_per_track_id.items()
+                if frame_count >= min_stable_frames_before_save
+            }
+
             detections_to_save: list[dict[str, Any]] = []
-            skipped_already_saved = 0
-            skipped_no_tracking_id = 0
+            skipped_overlap_or_other = len(detections) - len(filtered_detections)
+            skipped_small = 0
+            skipped_no_id = 0
+            skipped_wait = 0
+            skipped_seen = 0
 
             for detection in filtered_detections:
                 bbox, tracking_id = _normalize_detection(detection)
 
+                # Optie 1: kleine boxes niet opslaan
+                if not is_valid_storage_candidate(bbox):
+                    skipped_small += 1
+                    continue
+
                 if tracking_id is None:
-                    skipped_no_tracking_id += 1
+                    skipped_no_id += 1
                     continue
 
                 if tracking_id in saved_track_ids:
-                    skipped_already_saved += 1
+                    skipped_seen += 1
+                    continue
+
+                # Optie 2: eerst stabiel genoeg laten worden
+                if tracking_id not in stable_track_ids:
+                    skipped_wait += 1
                     continue
 
                 detections_to_save.append(
@@ -229,28 +302,23 @@ def main() -> int:
                 frame_bgr=frame_bgr,
                 detections=detections,
                 filtered_detections=filtered_detections,
-                already_saved_track_ids=saved_track_ids,
+                saved_track_ids=saved_track_ids,
+                stable_track_ids=stable_track_ids,
             )
-
-            raw_count = len(detections)
-            kept_count = len(filtered_detections)
-            rejected_overlap_count = raw_count - kept_count
-            active_tracks_count = len(last_seen_per_track_id)
 
             info_line_1 = (
-                f"device={device} raw={raw_count} kept={kept_count} "
-                f"rejected_overlap={rejected_overlap_count}"
+                f"raw={len(detections)} kept={len(filtered_detections)} "
+                f"saved_now={saved_now} saved_total={saved_total}"
             )
             info_line_2 = (
-                f"saved_now={saved_now} saved_total={saved_total} "
-                f"active_tracks={active_tracks_count}"
+                f"skip_overlap={skipped_overlap_or_other} skip_small={skipped_small} "
+                f"skip_wait={skipped_wait} skip_seen={skipped_seen}"
             )
             info_line_3 = (
-                f"skipped_saved={skipped_already_saved} "
-                f"skipped_no_id={skipped_no_tracking_id} "
+                f"conf={confidence:.2f} stable_frames={min_stable_frames_before_save} "
                 f"timeout={track_timeout_seconds:.1f}s"
             )
-            info_line_4 = "NEW=groen | SEEN=geel | REJECT=rood | q=stoppen"
+            info_line_4 = "NEW=groen | SEEN=geel | WAIT=oranje | SMALL=paars | q=stop"
 
             cv2.putText(
                 debug_frame,
@@ -297,9 +365,9 @@ def main() -> int:
 
             if saved_now > 0:
                 print(
-                    f"[{timestamp}] raw={raw_count} kept={kept_count} "
-                    f"rejected_overlap={rejected_overlap_count} "
-                    f"saved_now={saved_now} skipped_saved={skipped_already_saved}"
+                    f"[{timestamp}] raw={len(detections)} kept={len(filtered_detections)} "
+                    f"saved_now={saved_now} skip_small={skipped_small} "
+                    f"skip_wait={skipped_wait} skip_seen={skipped_seen}"
                 )
                 for record in records:
                     print(
