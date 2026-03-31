@@ -8,6 +8,9 @@ device: cpu
 use_tracking: true
 tracker_config: bytetrack.yaml
 output_dir: outputs/person_crops
+video_sample_step_seconds: 1.0
+video_start_second: 0
+# video_max_seconds: 120
 overlap_iou_threshold: 0.05
 sample_cooldown_seconds: 0
 debug_image_path: outputs/debug/my_frame.png
