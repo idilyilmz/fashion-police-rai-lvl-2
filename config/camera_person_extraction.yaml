@@ -1,0 +1,12 @@
+# Default settings for webcam extraction flow
+# Used by: tests/test_cam_person_extract.py via run_camera_person_extraction_loop
+
+model: yolo11n.pt
+conf: 0.45
+device: cpu
+use_tracking: true
+tracker_config: bytetrack.yaml
+overlap_iou_threshold: 0.3
+min_stable_frames_before_save: 8
+track_timeout_seconds: 30.0
+output_dir: outputs/camera_person_crops

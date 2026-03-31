@@ -25,6 +25,7 @@ from src.model.utils.person_extraction import (
 )
 
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "person_extraction.yaml"
+DEFAULT_CAMERA_CONFIG_PATH = PROJECT_ROOT / "config" / "camera_person_extraction.yaml"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 
@@ -162,6 +163,22 @@ def _is_image_file(path: Path) -> bool:
     return path.suffix.lower() in IMAGE_EXTENSIONS
 
 
+def _resolve_camera_settings(config: dict[str, Any]) -> dict[str, Any]:
+    """Resolve webcam extraction settings from YAML config and defaults."""
+
+    return {
+        "model": str(config.get("model", "yolo11n.pt")),
+        "conf": float(config.get("conf", 0.45)),
+        "device": config.get("device", "cpu"),
+        "use_tracking": _as_bool(config.get("use_tracking", True)),
+        "tracker_config": str(config.get("tracker_config", "bytetrack.yaml")),
+        "overlap_iou_threshold": float(config.get("overlap_iou_threshold", 0.3)),
+        "min_stable_frames_before_save": int(config.get("min_stable_frames_before_save", 8)),
+        "track_timeout_seconds": float(config.get("track_timeout_seconds", 30.0)),
+        "output_dir": Path(config.get("output_dir", "outputs/camera_person_crops")),
+    }
+
+
 def _normalize_detection(
     detection: dict[str, Any],
 ) -> tuple[tuple[int, int, int, int], int | None]:
@@ -262,20 +279,49 @@ def draw_camera_detections(
 
 def run_camera_person_extraction_loop(
     cap: cv2.VideoCapture,
-    model_name: str = "yolo11n.pt",
-    confidence: float = 0.45,
-    device: str | None = "cpu",
-    use_tracking: bool = True,
-    tracker_config: str = "bytetrack.yaml",
-    overlap_iou_threshold: float = 0.3,
-    min_stable_frames_before_save: int = 8,
-    track_timeout_seconds: float = 5.0,
+    config_path: Path = DEFAULT_CAMERA_CONFIG_PATH,
+    model_name: str | None = None,
+    confidence: float | None = None,
+    device: str | None = None,
+    use_tracking: bool | None = None,
+    tracker_config: str | None = None,
+    overlap_iou_threshold: float | None = None,
+    min_stable_frames_before_save: int | None = None,
+    track_timeout_seconds: float | None = None,
     output_dir: Path | None = None,
 ) -> int:
     """Run live webcam person extraction on an already-open capture device."""
 
+    camera_config: dict[str, Any] = {}
+    if config_path.exists():
+        camera_config = _load_config(config_path)
+    else:
+        print(f"Camera config not found at {config_path}. Using defaults.")
+
+    resolved = _resolve_camera_settings(camera_config)
+
+    model_name = model_name if model_name is not None else resolved["model"]
+    confidence = confidence if confidence is not None else resolved["conf"]
+    device = device if device is not None else resolved["device"]
+    use_tracking = use_tracking if use_tracking is not None else resolved["use_tracking"]
+    tracker_config = tracker_config if tracker_config is not None else resolved["tracker_config"]
+    overlap_iou_threshold = (
+        overlap_iou_threshold
+        if overlap_iou_threshold is not None
+        else resolved["overlap_iou_threshold"]
+    )
+    min_stable_frames_before_save = (
+        min_stable_frames_before_save
+        if min_stable_frames_before_save is not None
+        else resolved["min_stable_frames_before_save"]
+    )
+    track_timeout_seconds = (
+        track_timeout_seconds
+        if track_timeout_seconds is not None
+        else resolved["track_timeout_seconds"]
+    )
     if output_dir is None:
-        output_dir = PROJECT_ROOT / "outputs" / "camera_person_crops"
+        output_dir = PROJECT_ROOT / resolved["output_dir"]
 
     print("Webcam gestart.")
     print("Automatische opslag staat aan.")
