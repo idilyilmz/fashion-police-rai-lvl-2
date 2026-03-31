@@ -1,5 +1,14 @@
+import threading
 from datetime import date
 from collections import deque
+
+import sys
+from pathlib import Path
+
+# Add project root to sys.path so we can run this file directly
+project_root = Path(__file__).resolve().parents[3]
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 import numpy as np
 import argparse
@@ -8,12 +17,11 @@ import cv2
 
 from typing import Optional, Union
 
-from pathlib import Path
 from PIL import Image, ImageDraw
 
-from face_recognizer import detect_face_area_and_landmarks, get_face_analyzer, verify_no_faces_recognized
-from standing_filter import detect_people_bboxes, get_setup_quality_info
-from capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
+from src.model.face_blur.face_recognizer import detect_face_area_and_landmarks, get_face_analyzer, verify_no_faces_recognized
+from src.model.face_blur.standing_filter import detect_people_bboxes, get_setup_quality_info
+from src.model.face_blur.capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
 # ========== Frame filtering configuration ==========
 # Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
 # These are tunable parameters - adjust for your use case:
@@ -66,8 +74,10 @@ class WebcamStream:
 		self._fps: float = 30.0
 		self._processed_frames_per_second = 50
 		self.model = get_face_analyzer()
+		self.latest_frame = None
+		self.stop_requested = False
 
-	def start_stream(self, max_seconds: Optional[float] = None):
+	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False):
 		"""Open the camera and start reading frames in a loop.""" 
 		self.capture = cv2.VideoCapture(self.camera_source)
 		if not self.capture.isOpened():
@@ -84,6 +94,7 @@ class WebcamStream:
 		next_strict_eval_time = start_time
 		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
 		last_strict_standing_confirmed = False
+		self.stop_requested = False
 		
 		dataset_creation_runs_path = Path(__file__).resolve().parents[3] / DATASET_CREATION_RUNS_FOLDER
 		dataset_creation_runs_path.mkdir(parents=True, exist_ok=True)
@@ -91,7 +102,7 @@ class WebcamStream:
 		run_output_dir.mkdir(parents=True, exist_ok=True)
 		
 		try:
-			while True:
+			while not self.stop_requested:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
 					print(f"Reached {max_seconds:.1f}s. Stopping.")
 					break
@@ -170,7 +181,16 @@ class WebcamStream:
 					2,
 					cv2.LINE_AA,
 				)
-				cv2.imshow("Face Blur Preview", blurred_frame)
+				
+				self.latest_frame = blurred_frame.copy()
+				
+				if not headless:
+					cv2.imshow("Face Blur Preview", blurred_frame)
+					if cv2.waitKey(1) & 0xFF == ord("q"):
+						break
+				else:
+					# Minimal sleep to prevent maxing out the core, allowing high FPS
+					time.sleep(0.001)
 
 				if should_sample_frame:
 					if should_save:
@@ -189,12 +209,19 @@ class WebcamStream:
 
 	def stop(self):
 		"""Release the VideoWriter and camera capture to free resources."""
+		self.stop_requested = True
 		if self._writer:
 			self._writer.release()
 		if self.capture:
 			self.capture.release()
-		cv2.destroyAllWindows()
-		verify_no_faces_recognized(self.model)
+			self.capture = None
+		try:
+			cv2.destroyAllWindows()
+		except Exception:
+			pass
+		# Only run verification when running on the main thread
+		if threading.current_thread() is threading.main_thread():
+			verify_no_faces_recognized(self.model)
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Live face blur for webcam/stream input.")
