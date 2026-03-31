@@ -35,10 +35,10 @@ def draw_detections(
     filtered_detections: list[dict[str, Any]],
 ) -> np.ndarray:
     """
-    Teken alle detecties op het beeld.
+    Draw detections on the frame.
 
-    Groen = behouden na overlapfilter
-    Rood = afgewezen door overlapfilter
+    Green  = accepted after overlap filtering
+    Red    = rejected due to overlap/crossing
     """
     output = frame_bgr.copy()
 
@@ -86,8 +86,10 @@ def main() -> int:
     device = "cpu"
     use_tracking = True
     tracker_config = "bytetrack.yaml"
+
     overlap_iou_threshold = 0.3
     sample_cooldown_seconds = 10.0
+
     output_dir = PROJECT_ROOT / "outputs" / "camera_person_crops"
 
     cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
@@ -96,11 +98,13 @@ def main() -> int:
         return 1
 
     print("Webcam gestart.")
-    print("Toetsen:")
-    print("  s = sla huidige gedetecteerde personen op")
-    print("  q = afsluiten")
+    print("Automatische opslag staat aan.")
+    print("Alleen single-person crops zonder overlap worden opgeslagen.")
+    print("Per tracking ID geldt een cooldown.")
+    print("Druk op q om te stoppen.")
 
     saved_total = 0
+    last_saved_now = 0
 
     try:
         while True:
@@ -110,6 +114,7 @@ def main() -> int:
                 break
 
             frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+            timestamp = datetime.now(timezone.utc).isoformat()
 
             try:
                 detections = detect_people_with_yolo(
@@ -130,17 +135,48 @@ def main() -> int:
                 iou_threshold=overlap_iou_threshold,
             )
 
+            samples = extract_person_samples(
+                frame=frame_rgb,
+                detections=filtered_detections,
+                metadata={
+                    "source": "webcam",
+                    "timestamp": timestamp,
+                },
+            )
+
+            image_stem = datetime.now(timezone.utc).strftime("webcam_%Y%m%d_%H%M%S_%f")
+
+            records, metadata_file = persist_person_samples(
+                samples=samples,
+                output_dir=output_dir,
+                image_stem=image_stem,
+                default_source="webcam",
+                default_timestamp=timestamp,
+                sample_cooldown_seconds=sample_cooldown_seconds,
+            )
+
+            last_saved_now = len(records)
+            saved_total += last_saved_now
+
             debug_frame = draw_detections(
                 frame_bgr=frame_bgr,
                 detections=detections,
                 filtered_detections=filtered_detections,
             )
 
+            raw_count = len(detections)
+            kept_count = len(filtered_detections)
+            rejected_overlap_count = raw_count - kept_count
+
             info_line_1 = (
-                f"device={device} raw={len(detections)} kept={len(filtered_detections)} "
-                f"overlaps={len(overlap_reports)} saved_total={saved_total}"
+                f"device={device} raw={raw_count} kept={kept_count} "
+                f"rejected_overlap={rejected_overlap_count}"
             )
-            info_line_2 = "Druk op 's' om op te slaan, 'q' om te stoppen"
+            info_line_2 = (
+                f"saved_now={last_saved_now} saved_total={saved_total} "
+                f"cooldown={sample_cooldown_seconds:.1f}s"
+            )
+            info_line_3 = "Automatische opslag actief | q = stoppen"
 
             cv2.putText(
                 debug_frame,
@@ -162,51 +198,41 @@ def main() -> int:
                 2,
                 cv2.LINE_AA,
             )
+            cv2.putText(
+                debug_frame,
+                info_line_3,
+                (10, 75),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (255, 255, 255),
+                2,
+                cv2.LINE_AA,
+            )
 
             cv2.imshow("Camera Person Extraction Test", debug_frame)
 
-            key = cv2.waitKey(1) & 0xFF
+            if last_saved_now > 0:
+                print(
+                    f"[{timestamp}] raw={raw_count} kept={kept_count} "
+                    f"rejected_overlap={rejected_overlap_count} saved_now={last_saved_now}"
+                )
+                for record in records:
+                    print(
+                        f"- tracking_id={record['tracking_id']} "
+                        f"bbox={record['bbox']} "
+                        f"path={record['sample_path']}"
+                    )
 
+            key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
                 break
-
-            if key == ord("s"):
-                timestamp = datetime.now(timezone.utc).isoformat()
-
-                samples = extract_person_samples(
-                    frame=frame_rgb,
-                    detections=filtered_detections,
-                    metadata={
-                        "source": "webcam",
-                        "timestamp": timestamp,
-                    },
-                )
-
-                image_stem = datetime.now(timezone.utc).strftime(
-                    "webcam_%Y%m%d_%H%M%S"
-                )
-
-                records, metadata_file = persist_person_samples(
-                    samples=samples,
-                    output_dir=output_dir,
-                    image_stem=image_stem,
-                    default_source="webcam",
-                    default_timestamp=timestamp,
-                    sample_cooldown_seconds=sample_cooldown_seconds,
-                )
-
-                saved_total += len(records)
-
-                print(f"Opgeslagen crops: {len(records)}")
-                print(f"Metadata file: {metadata_file}")
-                for record in records:
-                    print(f"- {record['sample_id']} | {record['sample_path']}")
 
     finally:
         cap.release()
         cv2.destroyAllWindows()
 
     print("Webcam test gestopt.")
+    print(f"Totaal opgeslagen crops: {saved_total}")
     return 0
 
 
