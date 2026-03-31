@@ -152,3 +152,116 @@ input[type="file"] {
     border-radius: 3px;
     flex-shrink: 0;
 }
+
+/* Landing Page Styles */
+.landing-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+}
+
+.main-nav {
+    display: flex;
+    gap: 32px;
+    margin-top: 40px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.nav-card {
+    background: white;
+    border-radius: 12px;
+    padding: 32px;
+    width: 320px;
+    text-align: center;
+    text-decoration: none;
+    color: #333;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    transition: transform 0.2s, box-shadow 0.2s;
+    border: 2px solid transparent;
+}
+
+.nav-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+    border-color: #333;
+}
+
+.nav-card h2 {
+    margin-bottom: 16px;
+    font-size: 1.5rem;
+    color: #222;
+}
+
+.nav-card p {
+    color: #666;
+    line-height: 1.5;
+}
+
+.back-link {
+    display: inline-block;
+    margin-bottom: 20px;
+    color: #666;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.back-link:hover {
+    text-decoration: underline;
+    color: #333;
+}
+
+/* Camera Stream Styles */
+.camera-controls {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 24px;
+}
+
+.status-indicator {
+    font-weight: bold;
+    font-size: 1.1rem;
+    margin-left: 20px;
+}
+
+.status-online {
+    color: #50c850;
+}
+
+.status-offline {
+    color: #e05555;
+}
+
+.camera-feed-container {
+    width: 100%;
+    max-width: 800px;
+    aspect-ratio: 16/9;
+    background: #000;
+    margin: 0 auto;
+    border-radius: 8px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+}
+
+.feed-placeholder {
+    color: white;
+    font-size: 1.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.camera-feed-img {
+    width: 100%;
+    height: auto;
+    display: block;
+}
