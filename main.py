@@ -1,8 +1,14 @@
+import sys
 import yaml
 import uvicorn
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+
+# Fix for Windows ConnectionResetError with ProactorEventLoop
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from src.model.segmentation.predictor import load_model
 from src.backend.api.predict import router as predict_router
