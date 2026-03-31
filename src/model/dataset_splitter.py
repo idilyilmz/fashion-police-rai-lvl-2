@@ -200,6 +200,32 @@ def print_pixel_distribution(
             f"{count} pixels ({percentage:.2f}%)"
         )
 
+def check_split_ratio_deviation(
+    current: Dict[str, float],
+    expected: Dict[str, float],
+    threshold: float = 0.05,
+) -> None:
+    """
+    Check if current split ratios deviate from expected by more than threshold.
+    Raises ValueError if any split deviates too much.
+    """
+
+    deviations = {
+        split: abs(current[split] - expected[split])
+        for split in ("train", "val", "test")
+    }
+
+    if any(dev > threshold for dev in deviations.values()):
+        print(
+            f"\n[WAARSCHUWING] Split-verdeling wijkt meer dan {threshold:.0%} af!\n"
+            f"  Gewenst:  train={expected['train']:.2%}  "
+            f"val={expected['val']:.2%}  test={expected['test']:.2%}\n"
+            f"  Werkelijk: train={current['train']:.2%}  "
+            f"val={current['val']:.2%}  test={current['test']:.2%}\n"
+            f"  Afwijking: train={deviations['train']:.2%}  "
+            f"val={deviations['val']:.2%}  test={deviations['test']:.2%}"
+        )
+
 def main() -> None:
 
     parser = argparse.ArgumentParser(

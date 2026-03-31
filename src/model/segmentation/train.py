@@ -9,6 +9,7 @@ Model-specific responsibilities handled here:
 Everything else (run directories, checkpointing, metrics) is in trainer.py.
 """
 
+from logging import config
 from pathlib import Path
 import sys
 import faulthandler
@@ -34,6 +35,7 @@ from dataset import PeopleClothingDataset
 from dataset_splitter import (
     calculate_current_split_distribution,
     calculate_split_distribution,
+    check_split_ratio_deviation,
     compute_pixel_distribution_9_classes,
     find_png_dirs,
     generate_split,
@@ -56,6 +58,7 @@ def ensure_splits_exist(
     test_ratio: float,
     seed: int = 42,
     force_regenerate: bool = False,
+    split_deviation_threshold: float = 0.05, 
 ) -> None:
 
     splits_dir = dataset_root / "splits"
@@ -64,17 +67,25 @@ def ensure_splits_exist(
     test_file  = splits_dir / "test.txt"
 
     if not force_regenerate and train_file.exists() and val_file.exists() and test_file.exists():
+        
         log("Dataset splits already exist")
+
         current_ratios = calculate_current_split_distribution(dataset_root)
         train_entries = load_split_entries(dataset_root, "train")
         val_entries = load_split_entries(dataset_root, "val")
         test_entries = load_split_entries(dataset_root, "test")
+
         log(
             "Current split distribution: "
             f"train={len(train_entries)} ({current_ratios['train']:.2%}), "
             f"val={len(val_entries)} ({current_ratios['val']:.2%}), "
             f"test={len(test_entries)} ({current_ratios['test']:.2%})"
         )
+
+        expected_ratios = {"train": train_ratio, "val": val_ratio, "test": test_ratio}
+
+        check_split_ratio_deviation(current_ratios, expected_ratios, split_deviation_threshold)
+
         return
 
     log("Generating dataset splits")
@@ -249,6 +260,7 @@ def train() -> None:
         train_ratio=split_ratios["train"],
         val_ratio=split_ratios["val"],
         test_ratio=split_ratios["test"],
+        split_deviation_threshold=float(config.get("split_deviation_threshold", 0.05))
     )
 
     train_dataset = PeopleClothingDataset(
