@@ -1,33 +1,33 @@
-# Multi-Person Frame Splitting
+# Multi-Person en Person Extraction
 
 ## Waarom dit nodig is
 
 ### Betere trainingsdata
 
-Een model moet leren van duidelijke voorbeelden.
-Als meerdere personen in één sample zitten, leert het model ruis in plaats van een individu.
+Een model leert het best van duidelijke voorbeelden.
+Als meerdere personen in één crop zitten, leert het model sneller ruis dan patroon.
 
-### Minder verwarring in labels
+### Minder dubbele en onduidelijke samples
 
-Bij meerdere personen is het vaak onduidelijk op wie het label slaat.
-Door per persoon te werken, heeft elk sample één duidelijke target.
+Bij live camera-input zie je vaak dezelfde persoon terug.
+Met stabiele regels voorkom je dat die persoon onnodig vaak opnieuw wordt opgeslagen.
 
-### Consistente en reproduceerbare dataset
+### Duidelijke verantwoordelijkheid in de code
 
-Elke crop krijgt een unieke, herleidbare ID.
-Daardoor kun je experimenten opnieuw uitvoeren en resultaten vergelijken.
+De testfile opent alleen de camera en start de run.
+De logica zit op één plek, waardoor gedrag makkelijker te begrijpen en te onderhouden is.
 
 ### Traceerbaarheid
 
-Bij elke crop wordt metadata opgeslagen (bron, tijdstip en bounding box).
-Hiermee kun je altijd terugzien waar een sample vandaan komt en hoe het is gemaakt.
+Elke crop krijgt metadata zoals bron, tijdstip en bounding box.
+Daardoor kun je altijd terugzien waar een sample vandaan komt.
 
-## Kort hoe het werkt
+## hoe het werkt
 
 - Detecteer personen in een frame  
-- Maak per persoon een crop  
-- Sla elke crop apart op  
-- Bewaar metadata per crop (JSONL)
+- Filter overlap en ongeldige detecties  
+- Wacht tot een track stabiel genoeg is  
+- Sla per persoon een crop op met metadata
 
 ## Waarom JSONL
 
@@ -39,31 +39,43 @@ Hiermee kun je altijd terugzien waar een sample vandaan komt en hoe het is gemaa
 
 ### Betere datakwaliteit
 
-Meer data is niet altijd beter.  
-Als meerdere personen in één crop zitten, leert het model ruis in plaats van een duidelijk individu.
+Meer data is niet altijd betere data.
+Als personen elkaar overlappen in één crop, verslechtert de kwaliteit van de trainingsset.
 
 ### Duidelijke labels
 
-Bij meerdere personen is onduidelijk wie het label is.  
-Door alleen single-person crops te gebruiken, blijft de relatie tussen beeld en label logisch.
+Bij overlap is minder duidelijk wie het doel object is.
+Door die gevallen te filteren blijft de relatie tussen beeld en label logisch.
 
 ### Betere prestaties
 
-Schone data zorgt ervoor dat het model beter generaliseert naar nieuwe situaties.
+Schonere input zorgt meestal voor betere generalisatie naar nieuwe situaties.
 
 ## Waarom configuratie via YAML
 
 ### Herhaalbare resultaten
 
-Met een config kun je dezelfde run altijd opnieuw uitvoeren.
+Met een config kun je dezelfde run op dezelfde manier opnieuw doen.
 
-### Minder fouten
+### Sneller experimenteren
 
-Je voorkomt typefouten en inconsistenties uit lange command line commands.
+Je kunt instellingen zoals confidence, timeout en stabiliteit aanpassen zonder code te wijzigen.
 
 ### Beter samenwerken
 
 Iedereen gebruikt dezelfde instellingen, wat het gedrag voorspelbaar maakt.
+
+## Waarom track-stabiliteit en timeout belangrijk zijn
+
+### Minder spam-opslag
+
+Zonder stabiliteit wordt te snel opgeslagen.
+Zonder timeout kun je juist onnodig streng blijven voor oude tracks.
+
+### Betere balans
+
+Een redelijke timeout helpt om dezelfde persoon niet direct opnieuw als "nieuw" te behandelen.
+Dat geeft rustiger en consistenter opslaggedrag.
 
 ## Waarom debugvisualisatie
 
@@ -73,14 +85,15 @@ Met bounding boxes zie je direct of de filtering klopt.
 
 ### Begrijpbare beslissingen
 
-Je ziet waarom iets wordt behouden of afgekeurd (KEEP/REJECT).
+Je ziet waarom iets wordt behouden of afgekeurd (KEEP/REJECT/WAIT/SEEN).
 
 ## Ontwerpkeuze
 
-### Eerst goede input
+### Eerst betrouwbare dataflow
 
-Slechte data = slecht model. Daarom eerst de input opschonen.
+Eerst zorgen dat de output logisch en stabiel is.
+Daarna pas verfijnen op snelheid en details.
 
 ### Iteratief verbeteren
 
-Begin simpel met duidelijke regels, en verfijn later waar nodig.
+Begin met duidelijke regels en stel daarna bij op basis van echte runs.
