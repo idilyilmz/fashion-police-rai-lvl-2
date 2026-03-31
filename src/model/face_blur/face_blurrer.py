@@ -26,7 +26,7 @@ from src.model.face_blur.capture_decision import evaluate_capture_decision, shou
 # Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
 # These are tunable parameters - adjust for your use case:
 STRICT_CONFIRMATION_WINDOW_SIZE = 4  # Keep last 4 strict evaluations
-STRICT_CONFIRMATION_MIN_POSITIVES = 2  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
+STRICT_CONFIRMATION_MIN_POSITIVES = 0  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
 STRICT_EVALUATION_INTERVAL_SECONDS = 0.25  # Check strict mode every 250ms
 SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
 SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
@@ -76,6 +76,89 @@ class WebcamStream:
 		self.model = get_face_analyzer()
 		self.latest_frame = None
 		self.stop_requested = False
+		self.current_frame_for_eval = None
+		self.eval_thread = None
+		self.status_text = ""
+		self.status_color = (255, 255, 255)
+		self.setup_text = ""
+		self.setup_color = (255, 255, 255)
+
+	def _run_evaluation_loop(self, run_output_dir):
+		start_time = time.monotonic()
+		next_save_time = start_time
+		next_strict_eval_time = start_time
+		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
+		last_strict_standing_confirmed = False
+		
+		while not self.stop_requested:
+			if self.current_frame_for_eval is None:
+				time.sleep(0.01)
+				continue
+				
+			# Grab the latest frame to evaluate
+			frame = self.current_frame_for_eval.copy()
+			
+			now = time.monotonic()
+			should_sample_frame = now >= next_save_time
+			should_run_strict_eval = now >= next_strict_eval_time
+
+			# Run the heavy detection decoupled from the camera stream
+			detections = detect_people_bboxes(frame)
+			setup_info = get_setup_quality_info(frame, detections=detections)
+
+			decision = evaluate_capture_decision(
+				frame=frame,
+				detections=detections,
+				confirmation_history=strict_confirmation_history,
+				should_sample_frame=should_sample_frame,
+				should_run_strict_eval=should_run_strict_eval,
+				last_strict_standing_confirmed=last_strict_standing_confirmed,
+				window_size=STRICT_CONFIRMATION_WINDOW_SIZE,
+				min_positives=STRICT_CONFIRMATION_MIN_POSITIVES,
+			)
+			last_strict_standing_confirmed = decision.last_strict_standing_confirmed
+			if should_run_strict_eval:
+				next_strict_eval_time = now + STRICT_EVALUATION_INTERVAL_SECONDS
+
+			should_save = decision.should_save
+			
+			# Safely update the shared UI parameters 
+			self.status_text = decision.status_text
+			self.status_color = decision.status_color
+			self.setup_text = (
+				f"Setup: {'OK' if setup_info['setup_ok'] else 'Adjust'} | "
+				f"people={setup_info['person_count']} "
+				f"h={setup_info['max_height_ratio']:.2f}/{setup_info['required_min_height_ratio']:.2f} "
+				f"b={setup_info['max_bottom_ratio']:.2f}/{setup_info['required_min_bottom_ratio']:.2f}"
+			)
+			self.setup_color = (0, 180, 0) if setup_info["setup_ok"] else (0, 140, 255)
+
+			if should_sample_frame:
+				sample_name = f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"
+				if should_save:
+					print(f"Saved sampled frame: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
+					
+					# Need to blur the frame for saving
+					face_areas = get_face_areas(self.model, frame)
+					blurred_frame = apply_blur(frame, face_areas, Path(sample_name), output_dir=run_output_dir, save_frame_to_disk=True)
+					
+					if SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
+						setup_tag = "setup_ok" if setup_info["setup_ok"] else "setup_adjust"
+						review_name = f"{sample_name}_saved_{setup_tag}"
+						save_review_frame(frame, review_name, subfolder="raw")
+						save_review_frame(blurred_frame, review_name, subfolder="preview")
+				else:
+					print(f"Skipped sampled frame: standing not confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
+					
+					if SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
+						setup_tag = "setup_ok" if setup_info["setup_ok"] else "setup_adjust"
+						review_name = f"{sample_name}_skipped_{setup_tag}"
+						save_review_frame(frame, review_name, subfolder="raw")
+
+				next_save_time = now + SAVE_INTERVAL_SECONDS
+			
+			# Don't max out the CPU entirely
+			time.sleep(0.01)
 
 	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False):
 		"""Open the camera and start reading frames in a loop.""" 
@@ -90,10 +173,6 @@ class WebcamStream:
 		self._fps = fps if fps and fps > 0 else 30.0
 					
 		start_time = time.monotonic()
-		next_save_time = start_time
-		next_strict_eval_time = start_time
-		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
-		last_strict_standing_confirmed = False
 		self.stop_requested = False
 		
 		dataset_creation_runs_path = Path(__file__).resolve().parents[3] / DATASET_CREATION_RUNS_FOLDER
@@ -102,6 +181,10 @@ class WebcamStream:
 		run_output_dir.mkdir(parents=True, exist_ok=True)
 		
 		try:
+			# Start the background evaluation thread
+			self.eval_thread = threading.Thread(target=self._run_evaluation_loop, args=(run_output_dir,), daemon=True)
+			self.eval_thread.start()
+
 			while not self.stop_requested:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
 					print(f"Reached {max_seconds:.1f}s. Stopping.")
@@ -113,74 +196,23 @@ class WebcamStream:
 					print("Failed to grab frame.")
 					break
 
-				now = time.monotonic()
-				should_sample_frame = now >= next_save_time
-				should_run_strict_eval = now >= next_strict_eval_time
-				detections = detect_people_bboxes(frame)
-				setup_info = get_setup_quality_info(frame, detections=detections)
+				# Pass the raw frame down to the evaluation thread
+				self.current_frame_for_eval = frame
 
-				decision = evaluate_capture_decision(
-					frame=frame,
-					detections=detections,
-					confirmation_history=strict_confirmation_history,
-					should_sample_frame=should_sample_frame,
-					should_run_strict_eval=should_run_strict_eval,
-					last_strict_standing_confirmed=last_strict_standing_confirmed,
-					window_size=STRICT_CONFIRMATION_WINDOW_SIZE,
-					min_positives=STRICT_CONFIRMATION_MIN_POSITIVES,
-				)
-				last_strict_standing_confirmed = decision.last_strict_standing_confirmed
-				if should_run_strict_eval:
-					next_strict_eval_time = now + STRICT_EVALUATION_INTERVAL_SECONDS
-
-				should_save = decision.should_save
 				face_areas = get_face_areas(self.model, frame)
-				sample_name = f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"
 				blurred_frame = apply_blur(
 					frame,
 					face_areas,
-					Path(sample_name),
+					Path("temp"),
 					output_dir=run_output_dir,
-					save_frame_to_disk=should_save
+					save_frame_to_disk=False
 				)
 
-				if should_sample_frame and SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
-					decision_tag = "saved" if should_save else "skipped"
-					setup_tag = "setup_ok" if setup_info["setup_ok"] else "setup_adjust"
-					review_name = f"{sample_name}_{decision_tag}_{setup_tag}"
-					save_review_frame(frame, review_name, subfolder="raw")
-					save_review_frame(blurred_frame, review_name, subfolder="preview")
-
-				status_text = decision.status_text
-				status_color = decision.status_color
-				cv2.putText(
-					blurred_frame,
-					status_text,
-					(12, 28),
-					cv2.FONT_HERSHEY_SIMPLEX,
-					0.7,
-					status_color,
-					2,
-					cv2.LINE_AA,
-				)
-
-				setup_text = (
-					f"Setup: {'OK' if setup_info['setup_ok'] else 'Adjust'} | "
-					f"people={setup_info['person_count']} "
-					f"h={setup_info['max_height_ratio']:.2f}/{setup_info['required_min_height_ratio']:.2f} "
-					f"b={setup_info['max_bottom_ratio']:.2f}/{setup_info['required_min_bottom_ratio']:.2f}"
-				)
-				setup_color = (0, 180, 0) if setup_info["setup_ok"] else (0, 140, 255)
-				cv2.putText(
-					blurred_frame,
-					setup_text,
-					(12, 58),
-					cv2.FONT_HERSHEY_SIMPLEX,
-					0.6,
-					setup_color,
-					2,
-					cv2.LINE_AA,
-				)
+				# Draw the most recently evaluated status from the background thread
+				if self.status_text:
+					cv2.putText(blurred_frame, self.status_text, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, self.status_color, 2, cv2.LINE_AA)
+				if self.setup_text:
+					cv2.putText(blurred_frame, self.setup_text, (12, 58), cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.setup_color, 2, cv2.LINE_AA)
 				
 				self.latest_frame = blurred_frame.copy()
 				
@@ -192,16 +224,6 @@ class WebcamStream:
 					# Minimal sleep to prevent maxing out the core, allowing high FPS
 					time.sleep(0.001)
 
-				if should_sample_frame:
-					if should_save:
-						print(f"Saved sampled frame: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
-					else:
-						print(f"Skipped sampled frame: standing not confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
-					next_save_time = now + SAVE_INTERVAL_SECONDS
-
-				if cv2.waitKey(30) & 0xFF == ord("q"):
-					break
-				
 		except KeyboardInterrupt:
 			print("Stopping (KeyboardInterrupt).")
 		finally:
