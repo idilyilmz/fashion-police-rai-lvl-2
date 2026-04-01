@@ -4,8 +4,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dataset_splitter import (
+    calculate_current_split_distribution,
+    calculate_split_distribution,
+    check_split_ratio_deviation,
     find_png_dirs,
     generate_split,
+    load_split_entries,
     save_split_files,
     mask_path_from_image,
     compute_pixel_distribution_9_classes,
@@ -58,7 +62,7 @@ class TestGenerateSplit:
             generate_split(files, seed=42, train_ratio=0.8, val_ratio=0.15, test_ratio=0.15)
  
     def test_empty_file_list_raises(self):
-        with pytest.raises(RuntimeError, match="No image files provided"):
+        with pytest.raises(ValueError, match="No image files provided"):
             generate_split([], seed=42, train_ratio=0.7, val_ratio=0.15, test_ratio=0.15)
  
     def test_all_items_are_assigned(self):
@@ -132,6 +136,63 @@ class TestSaveSplitFiles:
     def test_returns_splits_dir_path(self, tmp_path):
         result = save_split_files(tmp_path, ["a.png"], ["b.png"], ["c.png"])
         assert result == tmp_path / "splits"
+
+
+class TestSplitDistributionHelpers:
+    def test_calculate_split_distribution_ratios(self):
+        ratios = calculate_split_distribution(
+            train_files=["a.png", "b.png", "c.png"],
+            val_files=["d.png"],
+            test_files=["e.png"],
+        )
+
+        assert ratios["train"] == pytest.approx(3 / 5)
+        assert ratios["val"] == pytest.approx(1 / 5)
+        assert ratios["test"] == pytest.approx(1 / 5)
+
+    def test_calculate_split_distribution_empty_raises(self):
+        with pytest.raises(ValueError, match="empty split"):
+            calculate_split_distribution([], [], [])
+
+    def test_load_split_entries_reads_non_empty_lines(self, tmp_path):
+        save_split_files(tmp_path, ["a.png", "b.png"], ["c.png"], ["d.png"])
+
+        train_entries = load_split_entries(tmp_path, "train")
+
+        assert train_entries == ["a.png", "b.png"]
+
+    def test_calculate_current_split_distribution_from_disk(self, tmp_path):
+        save_split_files(
+            tmp_path,
+            ["a.png", "b.png", "c.png", "d.png"],
+            ["e.png"],
+            ["f.png"],
+        )
+
+        ratios = calculate_current_split_distribution(tmp_path)
+
+        assert ratios["train"] == pytest.approx(4 / 6)
+        assert ratios["val"] == pytest.approx(1 / 6)
+        assert ratios["test"] == pytest.approx(1 / 6)
+
+
+class TestSplitRatioDeviation:
+    def test_prints_warning_when_deviation_exceeds_threshold(self):
+        current = {"train": 0.80, "val": 0.10, "test": 0.10}
+        expected = {"train": 0.70, "val": 0.15, "test": 0.15}
+
+        with pytest.warns(UserWarning, match="WAARSCHUWING"):
+            check_split_ratio_deviation(current, expected, threshold=0.05)
+
+
+    def test_does_not_print_warning_within_threshold(self, capsys):
+        current = {"train": 0.705, "val": 0.145, "test": 0.15}
+        expected = {"train": 0.70, "val": 0.15, "test": 0.15}
+
+        check_split_ratio_deviation(current, expected, threshold=0.05)
+
+        captured = capsys.readouterr()
+        assert "WAARSCHUWING" not in captured.out
 
 # --- mask_path_from_image ---
 

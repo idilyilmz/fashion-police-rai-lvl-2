@@ -1,11 +1,18 @@
+import sys
 import yaml
 import uvicorn
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+# Fix for Windows ConnectionResetError with ProactorEventLoop
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 from src.model.segmentation.predictor import load_model
-from src.backend.api.predict import router
+from src.backend.api.predict import router as predict_router
+from src.backend.api.camera_stream import router as camera_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -20,7 +27,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-app.include_router(router)
+app.include_router(predict_router)
+app.include_router(camera_router)
 app.mount("/", StaticFiles(directory="src/frontend", html=True), name="frontend")
 
 if __name__ == "__main__":

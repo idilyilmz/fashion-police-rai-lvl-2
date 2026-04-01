@@ -9,6 +9,7 @@ Model-specific responsibilities handled here:
 Everything else (run directories, checkpointing, metrics) is in trainer.py.
 """
 
+from logging import config
 from pathlib import Path
 import sys
 import faulthandler
@@ -27,11 +28,20 @@ PROJECT_ROOT = SRC_DIR.parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from training.config import load_config
+from training.config import get_split_ratios, load_config
 from training.trainer import log, train_loop
 from segmentation.model import get_model
 from dataset import PeopleClothingDataset
-from dataset_splitter import compute_pixel_distribution_9_classes, find_png_dirs, generate_split, save_split_files
+from dataset_splitter import (
+    calculate_current_split_distribution,
+    calculate_split_distribution,
+    check_split_ratio_deviation,
+    compute_pixel_distribution_9_classes,
+    find_png_dirs,
+    generate_split,
+    load_split_entries,
+    save_split_files,
+)
 from augmentation.augmentations import get_train_transforms, get_val_transforms
 
 faulthandler.enable()
@@ -41,7 +51,15 @@ EXPERIMENTS_DIR = CURRENT_DIR / "experiments"
 CHECKPOINTS_DIR = PROJECT_ROOT / "checkpoints" / "segmentation_model"
 
 
-def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bool = False) -> None:
+def ensure_splits_exist(
+    dataset_root: Path,
+    train_ratio: float,
+    val_ratio: float,
+    test_ratio: float,
+    seed: int = 42,
+    force_regenerate: bool = False,
+    split_deviation_threshold: float = 0.05, 
+) -> None:
 
     splits_dir = dataset_root / "splits"
     train_file = splits_dir / "train.txt"
@@ -49,7 +67,25 @@ def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bo
     test_file  = splits_dir / "test.txt"
 
     if not force_regenerate and train_file.exists() and val_file.exists() and test_file.exists():
+        
         log("Dataset splits already exist")
+
+        current_ratios = calculate_current_split_distribution(dataset_root)
+        train_entries = load_split_entries(dataset_root, "train")
+        val_entries = load_split_entries(dataset_root, "val")
+        test_entries = load_split_entries(dataset_root, "test")
+
+        log(
+            "Current split distribution: "
+            f"train={len(train_entries)} ({current_ratios['train']:.2%}), "
+            f"val={len(val_entries)} ({current_ratios['val']:.2%}), "
+            f"test={len(test_entries)} ({current_ratios['test']:.2%})"
+        )
+
+        expected_ratios = {"train": train_ratio, "val": val_ratio, "test": test_ratio}
+
+        check_split_ratio_deviation(current_ratios, expected_ratios, split_deviation_threshold)
+
         return
 
     log("Generating dataset splits")
@@ -70,12 +106,19 @@ def ensure_splits_exist(dataset_root: Path, seed: int = 42, force_regenerate: bo
     train_files, val_files, test_files = generate_split(
         image_files=image_files,
         seed=seed,
-        train_ratio=0.7,
-        val_ratio=0.15,
-        test_ratio=0.15,
+        train_ratio=train_ratio,
+        val_ratio=val_ratio,
+        test_ratio=test_ratio,
     )
 
     save_split_files(dataset_root, train_files, val_files, test_files)
+    current_ratios = calculate_split_distribution(train_files, val_files, test_files)
+    log(
+        "Current split distribution: "
+        f"train={len(train_files)} ({current_ratios['train']:.2%}), "
+        f"val={len(val_files)} ({current_ratios['val']:.2%}), "
+        f"test={len(test_files)} ({current_ratios['test']:.2%})"
+    )
     log("Dataset splits generated")
 
 def collate_batch(batch):
@@ -210,8 +253,15 @@ def train() -> None:
     batch_size   = int(config.get("batch_size", 8))
     num_workers  = int(config.get("num_workers", 4))
     image_size   = config.get("image_size")
+    split_ratios = get_split_ratios(config)
 
-    ensure_splits_exist(dataset_root)
+    ensure_splits_exist(
+        dataset_root=dataset_root,
+        train_ratio=split_ratios["train"],
+        val_ratio=split_ratios["val"],
+        test_ratio=split_ratios["test"],
+        split_deviation_threshold=float(config.get("split_deviation_threshold", 0.05))
+    )
 
     train_dataset = PeopleClothingDataset(
         dataset_root, 

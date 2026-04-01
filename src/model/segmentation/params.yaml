@@ -1,22 +1,28 @@
 learning_rate: 0.0001
 batch_size: 16
+device: cpu
 num_workers: 6
 epochs: 10
 optimizer: adam
 image_size: 512
 num_classes: 9
 dataset_root: dataset/segmentation
+split_ratios:
+  train: 0.7
+  val: 0.15
+  test: 0.15
 compute_miou: true
 use_class_weights: true
 pin_memory: false
 persistent_workers: false
 prefetch_factor: 1
 use_aux_classifier: false
-resume_from_checkpoint: "checkpoints/segmentation_model/best_model_20260316_230414.pth"
+resume_from_checkpoint: "checkpoints/segmentation_model/best_model_20260316_183413.pth"
 resume_optimizer_state: true
 resume_best_val_loss: true
 best_model_metric: val_miou
 resume_best_val_miou: true
+split_deviation_threshold: 0.001
 
 # example params for 5060 TI 16gb vram
 # use smaller batch size, smaller image size and less workers if less GPU memory
