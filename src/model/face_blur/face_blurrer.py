@@ -167,7 +167,7 @@ class WebcamStream:
 			# Don't max out the CPU entirely
 			time.sleep(0.01)
 
-	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False):
+	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False, disable_standing: bool = False):
 		"""Open the camera and start reading frames in a loop.""" 
 		self.capture = cv2.VideoCapture(self.camera_source)
 		if not self.capture.isOpened():
@@ -188,9 +188,10 @@ class WebcamStream:
 		run_output_dir.mkdir(parents=True, exist_ok=True)
 		
 		try:
-			# Start the background evaluation thread
-			self.eval_thread = threading.Thread(target=self._run_evaluation_loop, args=(run_output_dir,), daemon=True)
-			self.eval_thread.start()
+			# Start the background evaluation thread if not disabled
+			if not disable_standing:
+				self.eval_thread = threading.Thread(target=self._run_evaluation_loop, args=(run_output_dir,), daemon=True)
+				self.eval_thread.start()
 
 			while not self.stop_requested:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
