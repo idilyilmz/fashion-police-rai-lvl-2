@@ -63,7 +63,7 @@ def _load_checkpoint_state(model, state_dict):
 def pre_process(image_bytes, config):
    """Opens image from bytes, resizes, normalizes, returns tensor."""
 
-   input_size = config["inference"]["input_size"]
+   input_size = tuple(config["inference"]["input_size"])  # Convert to tuple (H, W)
    mean = config["inference"]["normalize_mean"]
    std = config["inference"]["normalize_std"]
 
@@ -76,7 +76,9 @@ def pre_process(image_bytes, config):
     transforms.Normalize(mean=mean, std=std),
    ])
 
-   return transform(image).unsqueeze(0), original  # add batch dimension and return original image
+   tensor = transform(image).unsqueeze(0)  # add batch dimension
+   print(f"[DEBUG] Preprocessed tensor shape: {tensor.shape}, expected: [1, 3, {input_size[0]}, {input_size[1]}]")
+   return tensor, original  # return batch tensor and original image
     
 
 def load_model(config):
@@ -97,7 +99,11 @@ def load_model(config):
 
    try:
       ck = torch.load(checkpoint_path, map_location="cpu")
-      state_dict = ck["model_state_dict"] # checkpoint should have "model_state_dict" key with weights
+      # Handle both formats: dict with "model_state_dict" key or direct state_dict
+      if isinstance(ck, dict) and "model_state_dict" in ck:
+         state_dict = ck["model_state_dict"]
+      else:
+         state_dict = ck  # Direct state_dict
       _load_checkpoint_state(_model, state_dict)
       _model.to(_device)
    except RuntimeError as exc:
@@ -106,7 +112,10 @@ def load_model(config):
          print("Warning: CUDA is unavailable for this GPU/PyTorch build. Falling back to CPU for inference.")
          _device = torch.device("cpu")
          ck = torch.load(checkpoint_path, map_location="cpu")
-         state_dict = ck["model_state_dict"]
+         if isinstance(ck, dict) and "model_state_dict" in ck:
+            state_dict = ck["model_state_dict"]
+         else:
+            state_dict = ck  # Direct state_dict
          _load_checkpoint_state(_model, state_dict)
          _model.to(_device)
       else:

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from face_blurrer import DATASET_CREATION_RUNS_FOLDER
 from face_blurrer import apply_blur, get_face_areas
 from face_recognizer import get_face_analyzer, verify_no_faces_recognized
 from standing_filter import frame_has_standing_person
@@ -17,16 +18,18 @@ VIDEO_FRAME_SAMPLE_STEP_SECONDS = 1
 VIDEO_START_SECOND = 0
 FRAME_INDEX_PADDING = 4
 FOLDER_ITERATION_START = 1
-MANUALLY_PROCESSED_FOLDER_NAME= "manually_processed_frames"
-from face_blurrer import DATASET_CREATION_RUNS_FOLDER
+MANUALLY_PROCESSED_FOLDER_NAME = "manually_processed_frames"
 MANUALLY_PROCESSED_OUTPUT_DIR = Path(__file__).resolve().parents[3] / DATASET_CREATION_RUNS_FOLDER / MANUALLY_PROCESSED_FOLDER_NAME
 
 MODEL = None
+
+
 def get_model():
 	global MODEL
 	if MODEL is None:
 		MODEL = get_face_analyzer()
 	return MODEL
+
 
 def select_path() -> Path:
 	root = Tk()
@@ -49,12 +52,12 @@ def select_path() -> Path:
 		process_folder(selected_path)
 	else:
 		determine_file_type(selected_path)
-		
+
 	verify_no_faces_recognized(get_model())
 
 	return selected_path
 
-	
+
 def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 	extension = selected_path.suffix.lower()
 	if extension in IMAGE_EXTENSIONS:
@@ -65,7 +68,6 @@ def determine_file_type(selected_path: Path, raise_on_unsupported: bool = True):
 		if raise_on_unsupported:
 			raise SystemExit(f"Unsupported file type: {extension}")
 		print(f"Skipping unsupported file: {selected_path.name}")
-
 
 	return selected_path
 
@@ -92,7 +94,7 @@ def process_video(path: Path):
 		frame_count = video.get(cv2.CAP_PROP_FRAME_COUNT)
 		fps = video.get(cv2.CAP_PROP_FPS)
 		video_duration_seconds = math.floor(frame_count / fps)
-		
+
 		video.set(cv2.CAP_PROP_POS_MSEC, second * MILLISECONDS_PER_SECOND)
 		success, frame = video.read()
 		if not success:
@@ -101,9 +103,9 @@ def process_video(path: Path):
 		frame_path = path.with_name(f"{path.stem}_sec_{second:0{FRAME_INDEX_PADDING}d}{path.suffix}")
 		print(f"Processing {frame_path.name}: {second}/{video_duration_seconds} seconds")
 		has_standing_person = frame_has_standing_person(frame)
-		face_areas = get_face_areas(get_model(), frame)
-		apply_blur(frame, face_areas, frame_path, MANUALLY_PROCESSED_OUTPUT_DIR, save_frame_to_disk=has_standing_person)
 		if has_standing_person:
+			face_areas = get_face_areas(get_model(), frame)
+			apply_blur(frame, face_areas, frame_path, MANUALLY_PROCESSED_OUTPUT_DIR, save_frame_to_disk=True)
 			print(f"Saved frame: {frame_path.name}")
 		else:
 			print(f"Skipped frame (no standing person): {frame_path.name}")
@@ -119,4 +121,6 @@ def process_folder(path: Path):
 		if file.is_file():
 			determine_file_type(file, raise_on_unsupported=False)
 
-select_path()
+
+if __name__ == "__main__":
+	select_path()
