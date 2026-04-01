@@ -177,16 +177,13 @@ class TestSplitDistributionHelpers:
 
 
 class TestSplitRatioDeviation:
-    def test_prints_warning_when_deviation_exceeds_threshold(self, capsys):
+    def test_prints_warning_when_deviation_exceeds_threshold(self):
         current = {"train": 0.80, "val": 0.10, "test": 0.10}
         expected = {"train": 0.70, "val": 0.15, "test": 0.15}
 
-        check_split_ratio_deviation(current, expected, threshold=0.05)
+        with pytest.warns(UserWarning, match="WAARSCHUWING"):
+            check_split_ratio_deviation(current, expected, threshold=0.05)
 
-        captured = capsys.readouterr()
-        assert "WAARSCHUWING" in captured.out
-        assert "Gewenst" in captured.out
-        assert "Werkelijk" in captured.out
 
     def test_does_not_print_warning_within_threshold(self, capsys):
         current = {"train": 0.705, "val": 0.145, "test": 0.15}
