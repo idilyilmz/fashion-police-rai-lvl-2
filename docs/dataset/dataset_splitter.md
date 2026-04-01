@@ -2,7 +2,9 @@
 
 **Source**: `src/model/dataset_splitter.py`
 
-Generates a reproducible train/validation/test split for the People Clothing Segmentation dataset and saves the result as a `.txt` files. Also computes and visualizes the pixel class distribution per split.
+Generates a reproducible train/validation/test split for the People Clothing Segmentation dataset and saves the result as `.txt` files. Also computes and visualizes the pixel class distribution per split.
+
+The same module also provides helper functions to compare the current split against an expected ratio and emit a warning when deviation is too large.
 
 ## Usage
 
@@ -27,7 +29,14 @@ All arguments are optional - the values above are the defaults.
 | `--val_ratio` | `float` | `0.15` | Fraction of data used for validation |
 | `--test_ratio` | `float` | `0.15` | Fraction of data used for testing |
 
-Ratios must dum to `1.0`.
+Ratios must sum to `1.0`.
+
+Ratio validation in training is configured in `src/model/segmentation/params.yaml` with:
+
+- `split_ratios.train`
+- `split_ratios.val`
+- `split_ratios.test`
+- `split_deviation_threshold` (default fallback in code: `0.05` = 5%)
 
 ## Expected Directory Structure
 
@@ -99,7 +108,7 @@ The script raises early with a clear message for common issues:
 | Situation | Error| 
 | ---| ---| 
 | `png_images/` or `png_masks/` not found| `FileNotFoundError` | 
-| No `.png` files found in images dir | `RuntimeError` | 
+| No image files found | `ValueError` (`No image files provided for splitting.`) |
 | Image and mask count mismatch | `RuntimeError` (shows actual counts) | 
 | Mask file missing for an image | `FileNotFoundError` (shows filename) |
 | Ratios don't sum to `1.0` | `ValueError` | 
@@ -122,12 +131,25 @@ The 9 classes are defined in `NEW_CLASSES` in `dataset.py`:
 
 Distribution output is printed to stdout and saved as plots via `plot_pixel_distribution()` from `pix_plot_segmentation.py`.
 
+## Ratio Deviation Warning
+
+The helper `check_split_ratio_deviation(current, expected, threshold=0.05)` compares current and desired train/val/test ratios.
+
+- It computes absolute deviation per split.
+- If any deviation is larger than `threshold`, it emits a `UserWarning` containing:
+  - desired ratio (`Gewenst`)
+  - current ratio (`Werkelijk`)
+  - per-split deviation (`Afwijking`)
+
+In the segmentation training flow, this check is called automatically when split files already exist (before training starts), using `split_deviation_threshold` from config.
+
 ## Related Files
 
 | File | Role|
 | --- | --- | 
 | `src/model/dataset.py` | Defines `remap_mask()` and `NEW_CLASSES` |
 | `src/model/pix_plot_segmentation.py` | Provides `plot_pixel_distributions()` |
+| `src/model/segmentation/train.py` | Calls split distribution/deviation checks before training |
 | `splits/train.txt` | Used by dataset loader during training |
 | `splits/val.txt` | Used by dataset loader during validation|
 | `splits/test.txt` | Used by dataset loader during testing |
