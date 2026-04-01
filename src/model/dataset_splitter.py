@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import warnings
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -216,14 +217,16 @@ def check_split_ratio_deviation(
     }
 
     if any(dev > threshold for dev in deviations.values()):
-        print(
+        warnings.warn(
             f"\n[WAARSCHUWING] Split-verdeling wijkt meer dan {threshold:.0%} af!\n"
-            f"  Gewenst:  train={expected['train']:.2%}  "
+            f"  Gewenst:   train={expected['train']:.2%}  "
             f"val={expected['val']:.2%}  test={expected['test']:.2%}\n"
             f"  Werkelijk: train={current['train']:.2%}  "
             f"val={current['val']:.2%}  test={current['test']:.2%}\n"
             f"  Afwijking: train={deviations['train']:.2%}  "
-            f"val={deviations['val']:.2%}  test={deviations['test']:.2%}"
+            f"val={deviations['val']:.2%}  test={deviations['test']:.2%}",
+            UserWarning,
+            stacklevel=2,
         )
 
 def main() -> None:
