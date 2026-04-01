@@ -258,7 +258,8 @@ def train_loop(
 
     save_run_config(config, run_dir / "config.yaml")
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = config.get("device", "cpu" if torch.cuda.is_available() else "cpu")
+
     log(f"Using device: {device}")
 
     if device == "cuda":
