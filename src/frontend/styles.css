@@ -295,7 +295,8 @@ input[type="file"] {
 }
 
 .camera-feed-container {
-    width: min(100%, 980px);
+    width: min(640px, 100%);
+    aspect-ratio: 4 / 3;
     background: #000;
     margin: 0 auto;
     border-radius: 10px;
@@ -305,7 +306,6 @@ input[type="file"] {
     justify-content: center;
     box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
     border: 1px solid #1f2940;
-    min-height: min(68vw, 480px);
 }
 
 .feed-placeholder {
@@ -316,13 +316,12 @@ input[type="file"] {
     justify-content: center;
     width: 100%;
     height: 100%;
-    min-height: min(68vw, 480px);
 }
 
 .camera-feed-img {
     width: 100%;
-    max-width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: contain;
     display: block;
 }
 
