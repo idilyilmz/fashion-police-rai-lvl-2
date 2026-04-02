@@ -1,8 +1,8 @@
-# dataset creation with a more efficient pipeline
+# dataset creatie met een efficientere pipeline
 
 ## sources
 
-a few necessary sources for starting off this learning story
+een paar belangrijke sources voor deze learning story
 
 - [yolo-ultralytics-26](https://docs.ultralytics.com/models/yolo26/#pose-coco)
 - [yolo-ultralytics-11](https://docs.ultralytics.com/models/yolo11/#performance-metrics)
