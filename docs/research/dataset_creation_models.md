@@ -1,5 +1,13 @@
 # dataset creatie met een efficientere pipeline
 
+## context
+
+Binnen de huidige pipeline wordt YOLO gebruikt voor person extraction en MediaPipe voor standing detection. Dit werkt, maar zorgt er wel voor dat de pipeline uit meerdere modellen bestaat. Daardoor wordt het systeem complexer en mogelijk minder efficiënt.
+
+Omdat person extraction en pose-informatie allebei nodig zijn, is het interessant om te onderzoeken of deze functies gecombineerd kunnen worden in 1 model. Een aanpak met maar 1 model kan de pipeline simpeler maken en mogelijk ook voordelen geven in snelheid, integratie en onderhoud.
+
+ik wil gaan onderzoeken wat de meest efficiente pipeline is voor dataset creatie wat kan runnen op een raspberry pi cpu zonder teveel stutter.
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
