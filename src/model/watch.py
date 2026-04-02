@@ -5,13 +5,14 @@ import time
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
+import importlib
 
-import yaml
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_WATCH_INPUT_DIR = PROJECT_ROOT / "dataset_creation_runs"
 
 # Ensure project root is in path for imports
 if str(PROJECT_ROOT) not in sys.path:
@@ -28,7 +29,8 @@ EVENT_COOLDOWN_SECONDS = 2.0
 @lru_cache(maxsize=1)
 def _load_segmentation_config() -> dict:
     with SEGMENTATION_CONFIG_PATH.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        yaml_module = importlib.import_module("yaml")
+        return yaml_module.safe_load(f)
 
 
 def run_segmentation_inference(
@@ -118,7 +120,7 @@ def log_integration_run(
 class NewFileHandler(FileSystemEventHandler):
     def __init__(
         self,
-        input_dir: Path,
+        input_dir: Path = DEFAULT_WATCH_INPUT_DIR,
         log_file: Path = DEFAULT_LOG_FILE,
         cooldown_seconds: float = EVENT_COOLDOWN_SECONDS,
     ):
@@ -141,8 +143,14 @@ class NewFileHandler(FileSystemEventHandler):
             self._last_processed_at[key] = now
             return False
 
+    def _is_inside_processed_tree(self, path: Path) -> bool:
+        resolved_path = path.resolve()
+        return resolved_path.is_relative_to(self.processed_dir.resolve()) or resolved_path.is_relative_to(self.failed_dir.resolve())
+
     def _process_new_file(self, path: Path) -> None:
         if path.suffix.lower() not in IMAGE_EXTENSIONS:
+            return
+        if self._is_inside_processed_tree(path):
             return
         if self._is_recent_event(path):
             return
@@ -203,13 +211,13 @@ class NewFileHandler(FileSystemEventHandler):
         self._process_new_file(Path(event.dest_path))
 
 
-def watch(input_dir: str, run_forever: bool = True) -> Observer:
-    input_path = Path(input_dir)
+def watch(input_dir=None, run_forever: bool = True, recursive: bool = True):
+    input_path = Path(DEFAULT_WATCH_INPUT_DIR if input_dir is None else input_dir)
     input_path.mkdir(parents=True, exist_ok=True)
 
     handler = NewFileHandler(input_dir=input_path)
     observer = Observer()
-    observer.schedule(handler, str(input_path), recursive=False)
+    observer.schedule(handler, str(input_path), recursive=recursive)
     observer.start()
 
     print(f"Watching: {input_path}")
@@ -224,10 +232,10 @@ def watch(input_dir: str, run_forever: bool = True) -> Observer:
     return observer
 
 
-def start_watch_in_background(input_dir: str) -> Observer:
+def start_watch_in_background(input_dir=None):
     # Returns immediately; watchdog threads keep running in the background.
-    return watch(input_dir, run_forever=False)
+    return watch(input_dir, run_forever=False, recursive=True)
 
 
 if __name__ == "__main__":
-    watch("dataset")
+    watch(DEFAULT_WATCH_INPUT_DIR)

@@ -90,6 +90,13 @@ def load_model(config):
     return _model # already loaded
 
    checkpoint_path = config["inference"]["checkpoint"]
+   # Resolve to absolute path from project root if relative
+   from pathlib import Path
+   cp = Path(checkpoint_path)
+   if not cp.is_absolute():
+      # predictor.py is at src/model/segmentation/predictor.py, so parents[3] is project root
+      project_root = Path(__file__).resolve().parents[3]
+      checkpoint_path = str(project_root / checkpoint_path)
    num_classes = config["model"]["num_classes"] # from config
 
    device_str = config.get("inference", {}).get("device", "cpu")
@@ -111,6 +118,7 @@ def load_model(config):
       if _device.type == "cuda" and "no kernel image is available for execution on the device" in str(exc):
          print("Warning: CUDA is unavailable for this GPU/PyTorch build. Falling back to CPU for inference.")
          _device = torch.device("cpu")
+         print(f"Loading checkpoint from: {checkpoint_path}")
          ck = torch.load(checkpoint_path, map_location="cpu")
          if isinstance(ck, dict) and "model_state_dict" in ck:
             state_dict = ck["model_state_dict"]
