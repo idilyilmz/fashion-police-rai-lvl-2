@@ -175,6 +175,8 @@ def _resolve_camera_settings(config: dict[str, Any]) -> dict[str, Any]:
         "overlap_iou_threshold": float(config.get("overlap_iou_threshold", 0.3)),
         "min_stable_frames_before_save": int(config.get("min_stable_frames_before_save", 8)),
         "track_timeout_seconds": float(config.get("track_timeout_seconds", 30.0)),
+        "min_detection_width": int(config.get("min_detection_width", 140)),
+        "min_detection_height": int(config.get("min_detection_height", 220)),
         "output_dir": Path(config.get("output_dir", "outputs/camera_person_crops")),
     }
 
@@ -217,6 +219,8 @@ def draw_camera_detections(
     filtered_detections: list[dict[str, Any]],
     saved_track_ids: set[int],
     stable_track_ids: set[int],
+    min_detection_width: int,
+    min_detection_height: int,
 ) -> np.ndarray:
     """Draw color-coded detection state overlays on the webcam frame."""
 
@@ -239,7 +243,11 @@ def draw_camera_detections(
         if not is_kept:
             color = (0, 0, 255)
             status = "REJECT"
-        elif not is_valid_storage_candidate(bbox):
+        elif not is_valid_storage_candidate(
+            bbox,
+            min_width=min_detection_width,
+            min_height=min_detection_height,
+        ):
             color = (255, 0, 255)
             status = "SMALL"
         elif tracking_id is None:
@@ -288,6 +296,8 @@ def run_camera_person_extraction_loop(
     overlap_iou_threshold: float | None = None,
     min_stable_frames_before_save: int | None = None,
     track_timeout_seconds: float | None = None,
+    min_detection_width: int | None = None,
+    min_detection_height: int | None = None,
     output_dir: Path | None = None,
 ) -> int:
     """Run live webcam person extraction on an already-open capture device."""
@@ -319,6 +329,16 @@ def run_camera_person_extraction_loop(
         track_timeout_seconds
         if track_timeout_seconds is not None
         else resolved["track_timeout_seconds"]
+    )
+    min_detection_width = (
+        min_detection_width
+        if min_detection_width is not None
+        else resolved["min_detection_width"]
+    )
+    min_detection_height = (
+        min_detection_height
+        if min_detection_height is not None
+        else resolved["min_detection_height"]
     )
     if output_dir is None:
         output_dir = PROJECT_ROOT / resolved["output_dir"]
@@ -372,7 +392,11 @@ def run_camera_person_extraction_loop(
                 if tracking_id is None:
                     continue
 
-                if not is_valid_storage_candidate(bbox):
+                if not is_valid_storage_candidate(
+                    bbox,
+                    min_width=min_detection_width,
+                    min_height=min_detection_height,
+                ):
                     continue
 
                 last_seen_per_track_id[tracking_id] = now_monotonic
@@ -406,7 +430,11 @@ def run_camera_person_extraction_loop(
             for detection in filtered_detections:
                 bbox, tracking_id = _normalize_detection(detection)
 
-                if not is_valid_storage_candidate(bbox):
+                if not is_valid_storage_candidate(
+                    bbox,
+                    min_width=min_detection_width,
+                    min_height=min_detection_height,
+                ):
                     skipped_small += 1
                     continue
 
@@ -463,6 +491,8 @@ def run_camera_person_extraction_loop(
                 filtered_detections=filtered_detections,
                 saved_track_ids=saved_track_ids,
                 stable_track_ids=stable_track_ids,
+                min_detection_width=min_detection_width,
+                min_detection_height=min_detection_height,
             )
 
             info_line_1 = (
@@ -477,7 +507,10 @@ def run_camera_person_extraction_loop(
                 f"conf={confidence:.2f} stable_frames={min_stable_frames_before_save} "
                 f"timeout={track_timeout_seconds:.1f}s"
             )
-            info_line_4 = "NEW=groen | SEEN=geel | WAIT=oranje | SMALL=paars | q=stop"
+            info_line_4 = (
+                f"min=({min_detection_width}x{min_detection_height}) "
+                "NEW=groen | SEEN=geel | WAIT=oranje | SMALL=paars | q=stop"
+            )
 
             cv2.putText(
                 debug_frame,

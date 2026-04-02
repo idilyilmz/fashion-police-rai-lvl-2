@@ -9,4 +9,6 @@ tracker_config: bytetrack.yaml
 overlap_iou_threshold: 0.3
 min_stable_frames_before_save: 8
 track_timeout_seconds: 30.0
+min_detection_width: 140
+min_detection_height: 220
 output_dir: outputs/camera_person_crops
