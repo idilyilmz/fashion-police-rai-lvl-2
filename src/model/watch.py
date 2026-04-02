@@ -118,10 +118,14 @@ def log_integration_run(
 class NewFileHandler(FileSystemEventHandler):
     def __init__(
         self,
+        input_dir: Path,
         log_file: Path = DEFAULT_LOG_FILE,
         cooldown_seconds: float = EVENT_COOLDOWN_SECONDS,
     ):
         super().__init__()
+        self.input_dir = input_dir
+        self.processed_dir = self.input_dir / "processed"
+        self.failed_dir = self.input_dir / "failed"
         self.log_file = log_file
         self.cooldown_seconds = cooldown_seconds
         self._last_processed_at: dict[str, float] = {}
@@ -163,6 +167,13 @@ class NewFileHandler(FileSystemEventHandler):
             )
             log_integration_run([path], status="processed", details=details, log_file=self.log_file)
             print(f"Segmentatie opgeslagen voor: {path.name}")
+            
+            # Move to processed folder
+            self.processed_dir.mkdir(parents=True, exist_ok=True)
+            dest_path = self.processed_dir / path.name
+            path.rename(dest_path)
+            print(f"✓ Verplaatst naar: processed/{path.name}")
+            
         except Exception as exc:
             log_integration_run(
                 [path],
@@ -170,7 +181,16 @@ class NewFileHandler(FileSystemEventHandler):
                 details=str(exc),
                 log_file=self.log_file,
             )
-            raise
+            print(f"✗ Verwerking mislukt: {path.name}")
+            
+            # Move to failed folder
+            self.failed_dir.mkdir(parents=True, exist_ok=True)
+            dest_path = self.failed_dir / path.name
+            try:
+                path.rename(dest_path)
+                print(f"✗ Verplaatst naar: failed/{path.name}")
+            except Exception as move_err:
+                print(f"✗ Kon niet verplaatsen: {move_err}")
 
     def on_created(self, event):
         if event.is_directory:
@@ -187,7 +207,7 @@ def watch(input_dir: str, run_forever: bool = True) -> Observer:
     input_path = Path(input_dir)
     input_path.mkdir(parents=True, exist_ok=True)
 
-    handler = NewFileHandler()
+    handler = NewFileHandler(input_dir=input_path)
     observer = Observer()
     observer.schedule(handler, str(input_path), recursive=False)
     observer.start()
