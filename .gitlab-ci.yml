@@ -1,8 +1,26 @@
 image: python:3.11-slim
 
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+
 before_script:
   - time apt update
   - time pip install -r requirements.txt
+
+stages:
+  - test
+  - deploy
+
+test:
+  stage: test
+  tags:
+    - hva
+  script:
+    - pip install pytest
+    - pytest tests/ -v --tb=short
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 pages:
   stage: deploy
@@ -14,7 +32,5 @@ pages:
     paths:
       - public
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-variables:
-  GIT_SUBMODULE_STRATEGY: recursive
+    # - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH # tests run with every commit
