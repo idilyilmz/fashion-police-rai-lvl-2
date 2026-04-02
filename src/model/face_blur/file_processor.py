@@ -79,6 +79,8 @@ def process_image(path: Path):
 	face_areas = get_face_areas(get_model(), bgr_image)
 	apply_blur(bgr_image, face_areas, path, MANUALLY_PROCESSED_OUTPUT_DIR, save_frame_to_disk=has_standing_person)
 	if has_standing_person:
+		face_areas = get_face_areas(get_model(), bgr_image)
+		apply_blur(bgr_image, face_areas, path, save_frame_to_disk=True)
 		print(f"Saved frame from image: {path.name}")
 	else:
 		print(f"Skipped image (no standing person): {path.name}")
@@ -120,7 +122,6 @@ def process_folder(path: Path):
 		print(f"Processing {str(file.name)}: {index}/{len(total_files)}")
 		if file.is_file():
 			determine_file_type(file, raise_on_unsupported=False)
-
 
 if __name__ == "__main__":
 	select_path()
