@@ -27,6 +27,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
 app.include_router(predict_router)
 app.include_router(camera_router)
 app.mount("/", StaticFiles(directory="src/frontend", html=True), name="frontend")
