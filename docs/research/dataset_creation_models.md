@@ -19,6 +19,18 @@ Kan de huidige YOLO detectie + MediaPipe pose pipeline vervangen worden door Ã©Ã
 - Wat zijn de verschillen tussen de huidige pipeline en een pipeline met maar 1 model in complexiteit, snelheid en onderhoudbaarheid?
 - Welke aanpak is het beste om verder op door te bouwen?
 
+## welke taken voert de huidige pipeline uit?
+
+De huidige pipeline doet een paar dingen achter elkaar.
+
+Eerst zoekt YOLO naar personen in een frame. Daarna worden slechte detecties weggefilterd, bijvoorbeeld als boxes te veel overlappen of als een persoon niet goed genoeg in beeld is. Als een detectie goed genoeg is, wordt die persoon uit het beeld geknipt en opgeslagen als losse afbeelding. Ook wordt er metadata opgeslagen, zoals de tijd, de bounding box en soms een tracking ID.
+
+Daarna wordt gekeken of iemand staat. Dat gebeurt nu niet met YOLO, maar met MediaPipe. MediaPipe gebruikt pose landmarks om te bepalen of een persoon een staande houding heeft. Alleen als dat goed genoeg is, mag een frame echt opgeslagen worden.
+
+Als laatste worden gezichten geblurd voor privacy.
+
+De huidige pipeline doet dus person detection, filtering, standing detection, opslag van afbeeldingen en metadata, en anonimisatie. Het belangrijke punt is dat dit nu met meerdere losse onderdelen gebeurt: YOLO voor person extraction en MediaPipe voor standing detection.
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
