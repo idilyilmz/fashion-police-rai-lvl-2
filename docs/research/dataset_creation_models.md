@@ -50,6 +50,10 @@ Dat een pose-model beide taken in kan uitvoeren, betekent nog niet meteen dat he
 
 ### Praktisch
 
+Dit ga ik praktisch testen door een pose-model direct te gebruiken voor beide taken. Daarbij kijk ik eerst of het model personen goed genoeg kan detecteren om person extraction te doen. Daarna kijk ik of de keypoints van datzelfde model goed genoeg zijn om te bepalen of iemand staat.
+
+Hiervoor ga ik een pose-model draaien op beelden uit de huidige pipeline en de output bekijken. Daarbij let ik erop of het model duidelijke bounding boxes van personen geeft en of de keypoints bruikbaar genoeg zijn om standing detection op te baseren. Op die manier wordt duidelijk of één pose-model deze twee taken in de praktijk kan combineren.
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
