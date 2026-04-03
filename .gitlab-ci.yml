@@ -3,10 +3,6 @@ image: python:3.11-slim
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
 
-before_script:
-  - time apt update
-  - time pip install -r requirements.txt
-
 stages:
   - test
   - deploy
@@ -15,9 +11,14 @@ test:
   stage: test
   tags:
     - hva
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq curl
+    - curl -LsSf https://astral.sh/uv/install.sh | sh
+    - export PATH="$HOME/.local/bin:$PATH"
+    - uv sync --extra-index-url https://download.pytorch.org/whl/cpu
   script:
-    - pip install pytest
-    - pytest tests/ -v --tb=short
+    - export PATH="$HOME/.local/bin:$PATH"
+    - uv run pytest tests/ -v --tb=short
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -26,11 +27,13 @@ pages:
   stage: deploy
   tags:
     - hva
+  before_script:
+    - time apt update
+    - time pip install -r requirements.txt
   script:
     - time mkdocs build --site-dir public
   artifacts:
     paths:
       - public
   rules:
-    # - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_BRANCH # tests run with every commit
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
