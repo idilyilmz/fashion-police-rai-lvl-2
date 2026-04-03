@@ -31,6 +31,25 @@ Als laatste worden gezichten geblurd voor privacy.
 
 De huidige pipeline doet dus person detection, filtering, standing detection, opslag van afbeeldingen en metadata, en anonimisatie. Het belangrijke punt is dat dit nu met meerdere losse onderdelen gebeurt: YOLO voor person extraction en MediaPipe voor standing detection.
 
+## Kan een pose-model zowel person extraction als standing detection uitvoeren?
+
+### Theoretisch
+
+Volgens de Ultralytics documentatie geeft een pose-model niet alleen keypoints terug, maar ook de informatie van een object detectie, zoals de bounding box. In het pose format van Ultralytics bestaat een annotatie namelijk uit een class, bounding box-coördinaten en keypoint-coördinaten. Dat betekent dat een pose-model in theorie zowel person extraction als standing detection kan uitvoeren. Dat betekent dat hetzelfde model gebruikt kan worden om eerst een persoon in beeld te vinden en daarna met de keypoints te bepalen wat voor houding die persoon heeft. In dit geval is dat vooral belangrijk voor standing detection.
+
+Daardoor zou het dus mogelijk kunnen zijn om de huidige pipeline, waarin YOLO wordt gebruikt voor person extraction en MediaPipe voor standing detection, te vervangen door één pose-model dat beide taken doet.
+
+Dat zou een paar voordelen kunnen hebben. De pipeline wordt dan waarschijnlijk simpeler, omdat er minder losse onderdelen zijn die op elkaar moeten aansluiten. Ook kan het onderhoud makkelijker worden, omdat er nog maar met één model gewerkt wordt in plaats van twee. Daarnaast is het mogelijk dat dit ook scheelt in integratie en performance, al moet dat nog wel getest worden.
+
+Dat een pose-model beide taken in kan uitvoeren, betekent nog niet meteen dat het in de praktijk ook goed genoeg werkt. Het model moet namelijk nog steeds:
+
+- personen goed kunnen detecteren
+- bruikbare keypoints geven
+- standing detection betrouwbaar genoeg maken
+- snel genoeg draaien binnen de huidige pipeline
+
+### Praktisch
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
@@ -38,3 +57,4 @@ een paar belangrijke sources voor deze learning story
 - [yolo-ultralytics-26](https://docs.ultralytics.com/models/yolo26/#pose-coco)
 - [yolo-ultralytics-11](https://docs.ultralytics.com/models/yolo11/#performance-metrics)
 - [mediapipe-pose-estimation](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker)
+- [chatgpt](https://chatgpt.com)
