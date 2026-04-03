@@ -51,6 +51,24 @@ Door die gevallen te filteren blijft de relatie tussen beeld en label logisch.
 
 Schonere input zorgt meestal voor betere generalisatie naar nieuwe situaties.
 
+## Waarom minimale detectiegrootte belangrijk is
+
+### Minder ruis uit verre personen
+
+Hele kleine detecties zijn vaak ver weg, onscherp of gedeeltelijk in beeld. Als je die toch meeneemt, verslechtert de kwaliteit van de dataset.
+
+### Betere focus op bruikbare voorbeelden
+
+Door een minimale breedte en hoogte te gebruiken, hou je vooral de voorbeelden over waar kleding en vorm duidelijk zichtbaar zijn.
+
+### Minder onnodige verwerking
+
+Te kleine personen leveren vaak weinig goede informatie op. Door ze vroeg te filteren blijft de pipeline efficiënter.
+
+### Consistente keuzes in het team
+
+De minimale grootte staat in de configuratie, waardoor iedereen met dezelfde grenswaarden werkt. Dat maakt resultaten beter vergelijkbaar tussen runs.
+
 ## Waarom configuratie via YAML
 
 ### Herhaalbare resultaten

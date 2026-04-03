@@ -41,7 +41,7 @@ def get_face_areas(model, np_image) -> list:
 	_, face_areas, _ = detect_face_area_and_landmarks(model, rgb_image)
 	return face_areas
 
-def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path,save_frame_to_disk: bool = True):
+def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path, save_frame_to_disk: bool = True):
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
 	image = Image.fromarray(rgb_image)
 	image_censor = ImageDraw.Draw(image)
@@ -53,7 +53,7 @@ def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path,sav
 		image_censor.rectangle([(x0, y0), (x1, y1)], fill="black")
 
 	if save_frame_to_disk:
-		output_path = output_dir / f"{file_path.stem}_blurred.png"
+		output_path = output_dir / f"Uploaded - {file_path.stem}.png"
 		image.save(output_path)
 
 	return cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
@@ -167,7 +167,7 @@ class WebcamStream:
 			# Don't max out the CPU entirely
 			time.sleep(0.01)
 
-	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False):
+	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False, disable_standing: bool = False):
 		"""Open the camera and start reading frames in a loop.""" 
 		self.capture = cv2.VideoCapture(self.camera_source)
 		if not self.capture.isOpened():
@@ -188,9 +188,10 @@ class WebcamStream:
 		run_output_dir.mkdir(parents=True, exist_ok=True)
 		
 		try:
-			# Start the background evaluation thread
-			self.eval_thread = threading.Thread(target=self._run_evaluation_loop, args=(run_output_dir,), daemon=True)
-			self.eval_thread.start()
+			# Start the background evaluation thread if not disabled
+			if not disable_standing:
+				self.eval_thread = threading.Thread(target=self._run_evaluation_loop, args=(run_output_dir,), daemon=True)
+				self.eval_thread.start()
 
 			while not self.stop_requested:
 				if max_seconds and (time.monotonic() - start_time) >= max_seconds:
