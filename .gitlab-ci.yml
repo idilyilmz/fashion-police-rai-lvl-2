@@ -12,9 +12,10 @@ test:
   tags:
     - hva
   before_script:
-    - curl -LsSf https://astral.sh/uv/install.sh | sh
-    - export PATH="$HOME/.local/bin:$PATH"
-    - uv sync --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu --extra dev
+  - apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
+  - curl -LsSf https://astral.sh/uv/install.sh | sh
+  - export PATH="$HOME/.local/bin:$PATH"
+  - uv sync --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu --extra dev
   script:
     - export PATH="$HOME/.local/bin:$PATH"
     - uv run pytest tests/ -v --tb=short
