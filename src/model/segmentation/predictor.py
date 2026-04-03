@@ -100,9 +100,6 @@ def load_model(config):
       
       state_dict = ck.get("model_state_dict", ck) # support both full checkpoint dicts and raw state dicts
       
-      if any(k.startswith("_model.") for k in state_dict.keys()): # if keys are prefixed, remove the prefix for loading into our model definition
-            state_dict = {k.replace("_model.", ""): v for k, v in state_dict.items()}
-
       _load_checkpoint_state(_model, state_dict)
       _model.to(_device)
       
