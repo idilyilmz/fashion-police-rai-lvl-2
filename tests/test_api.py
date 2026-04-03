@@ -2,18 +2,29 @@
 
 import io
 import pytest
+import torch
+from unittest.mock import patch, MagicMock
 from PIL import Image
 from fastapi.testclient import TestClient
 
 
+def make_fake_model():
+    """Returns a mock model in eval mode that outputs a plausible segmentation tensor."""
+    mock_model = MagicMock()
+    mock_model.eval.return_value = mock_model
+    # /predict will call model(input) — return a fake segmentation output
+    fake_output = torch.zeros(1, 9, 128, 128)  # (batch, num_classes, H, W)
+    mock_model.return_value = {"out": fake_output}
+    return mock_model
+
+
 @pytest.fixture
 def client():
-
-    """Import the FastAPI app and return a test client."""
-
-    from main import app
-    with TestClient(app) as c:  # 'with' triggers lifespan startup/shutdown
-        yield c
+    """Import the FastAPI app and return a test client with mocked model loading."""
+    with patch("src.model.segmentation.predictor.load_model", return_value=make_fake_model()):
+        from main import app
+        with TestClient(app) as c:
+            yield c
 
 
 def test_health_endpoint(client):
