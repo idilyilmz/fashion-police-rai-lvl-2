@@ -8,6 +8,10 @@ Omdat person extraction en pose-informatie allebei nodig zijn, is het interessan
 
 ik wil gaan onderzoeken wat de meest efficiente pipeline is voor dataset creatie wat kan runnen op een raspberry pi cpu zonder teveel stutter.
 
+## Onderzoeksvraag
+
+Kan de huidige YOLO detectie + MediaPipe pose pipeline vervangen worden door één pose-model, zonder dat functionaliteit verlies?
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
