@@ -97,16 +97,25 @@ def load_model(config):
 
    try:
       ck = torch.load(checkpoint_path, map_location="cpu")
-      state_dict = ck["model_state_dict"] # checkpoint should have "model_state_dict" key with weights
+      
+      state_dict = ck.get("model_state_dict", ck) # support both full checkpoint dicts and raw state dicts
+      
+      if any(k.startswith("_model.") for k in state_dict.keys()): # if keys are prefixed, remove the prefix for loading into our model definition
+            state_dict = {k.replace("_model.", ""): v for k, v in state_dict.items()}
+
       _load_checkpoint_state(_model, state_dict)
       _model.to(_device)
+      
    except RuntimeError as exc:
+
       # Some GPUs (for example older compute capability cards) are unsupported by the installed torch CUDA build.
       if _device.type == "cuda" and "no kernel image is available for execution on the device" in str(exc):
          print("Warning: CUDA is unavailable for this GPU/PyTorch build. Falling back to CPU for inference.")
          _device = torch.device("cpu")
+
          ck = torch.load(checkpoint_path, map_location="cpu")
          state_dict = ck["model_state_dict"]
+
          _load_checkpoint_state(_model, state_dict)
          _model.to(_device)
       else:
