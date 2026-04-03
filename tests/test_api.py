@@ -42,9 +42,12 @@ def test_predict_returns_json(client):
 
     """The /predict endpoint must return a JSON response, not crash."""
 
-    fake_output = np.zeros((1, 9, 256, 256))  # adjust shape to your model output
-    with patch("src.backend.main.model") as mock_model:
-        mock_model.return_value = fake_output
-        response = client.post("/predict", ...)
-        assert response.status_code == 200
-        assert response.headers["content-type"] == "application/json"
+    # Create a small fake image to send
+    img = Image.new("RGB", (128, 128), color="red")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+
+    response = client.post("/predict", files={"file": ("test.png", buf, "image/png")})
+    assert response.status_code == 200
+    assert "application/json" in response.headers["content-type"]
