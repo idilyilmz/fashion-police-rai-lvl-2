@@ -21,7 +21,8 @@ def make_fake_model():
 @pytest.fixture
 def client():
     """Import the FastAPI app and return a test client with mocked model loading."""
-    with patch("src.model.segmentation.predictor.load_model", return_value=make_fake_model()):
+
+    with patch("main.load_model", return_value=make_fake_model()):
         from main import app
         with TestClient(app) as c:
             yield c
