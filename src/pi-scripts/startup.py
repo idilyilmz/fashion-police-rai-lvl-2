@@ -1,11 +1,12 @@
 import os
 import subprocess
 import time
+import sys
 import webbrowser
 
 def main():
     # Path to the Fashion-Police directory
-    target_dir = os.path.expanduser("~/Documents/Fashion-Police")
+    target_dir = os.path.expanduser("~/Documents/Fashion_Police")
     
     # Change to the target directory
     try:
@@ -17,8 +18,8 @@ def main():
 
     # Start main.py in the background
     print("Starting main.py...")
-    # Popen runs the process in the background so it doesn't block the script
-    process = subprocess.Popen(["python3", "main.py"])
+    # Use the same Python interpreter that started this script.
+    process = subprocess.Popen([sys.executable, "main.py"])
 
     # Give the server a few seconds to start up before opening the browser
     print("Waiting for server to start...")
