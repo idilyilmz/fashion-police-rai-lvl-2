@@ -12,6 +12,13 @@ ik wil gaan onderzoeken wat de meest efficiente pipeline is voor dataset creatie
 
 Kan de huidige YOLO detectie + MediaPipe pose pipeline vervangen worden door één pose-model, zonder dat functionaliteit verlies?
 
+## Deelvragen
+
+- Welke taken voert de huidige pipeline uit?
+- Kan een pose-model zowel person extraction als standing detection uitvoeren?
+- Wat zijn de verschillen tussen de huidige pipeline en een pipeline met maar 1 model in complexiteit, snelheid en onderhoudbaarheid?
+- Welke aanpak is het beste om verder op door te bouwen?
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
