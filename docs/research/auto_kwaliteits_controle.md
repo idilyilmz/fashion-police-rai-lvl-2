@@ -24,7 +24,10 @@ Vanuit eerdere sprints zijn er een aantal bugs geweest die pas laat ontdekt werd
 
 - Het verkeerde model werd geladen (`gender_model` i.p.v. het segmentatiemodel)
 - CUDA OOM-errors op de Jetson doordat de device-instelling uit de config werd genegeerd.
-- Import-fouten door ontbrekende of verkeerd geïnstalleerde packages. 
+- Import-fouten door ontbrekende of verkeerd geïnstalleerde packages.
+- Het `predict` endpoint crashte omdat de output van DeepLabV3 een dictionary is (`{"out": tensor}`) in plaats van een kale tensor. 
+  - De code deed `output.argmax(dim=1)` direct op de dict, wat een `AttributeError` gaf. 
+  - Dit werd pas ontdekt toen de integratietest voor `/predict` werd geschreven. Precies het soort bug dat automatische tests vroegtijdig blootleggen.
 
 Deze bugs hadden eerder ontdekt kunnen worden met automatische tests. Op basis daarvan stel ik vast dat de volgende drie gebieden minimaal gedekt moeten worden:
 
@@ -111,19 +114,73 @@ deploy (pages):
   - ongewijzigd t.o.v. huidige configuratie
 ```
 
-### Bronnen
+## Realiseren: implementatie en resultaten
+
+### Wat is er gebouwd
+
+De testopzet en CI-pipeline zijn volledig werkend geïmplementeerd. De drie testbestanden dekken de functionaliteiten zoals beschreven in het ontwerp:
+
+- **`test_imports.py`** — smoke tests: controleert of alle kritieke packages importeerbaar zijn.
+- **`test_model.py`** — controleert dat het model 9 output klassen heeft en op CPU draait.
+- **`test_api.py`** — integratietests voor `/health` en `/predict` met een gemockt model.
+
+### Mocking van het model in tests
+
+Omdat de CI-runner geen GPU of checkpoint-bestand heeft, wordt het model gemockt met `unittest.mock.patch`. Hierbij worden drie dingen gepatcht:
+
+- `main.load_model` — zodat de app niet probeert een echt checkpoint te laden.
+- `src.model.segmentation.predictor._model` — zodat de `predict()` functie een nep-model vindt in plaats van `None`.
+- `src.model.segmentation.predictor._device` — zodat tensors op CPU blijven.
+
+Dit was niet triviaal: de eerste poging patchte alleen `load_model`, maar de `predict()` functie gebruikt een eigen module-level `_model` variabele. Pas na het tracen van de volledige traceback werd duidelijk dat beide gepatcht moesten worden.
+
+### Bug gevonden tijdens het testen
+
+Tijdens het schrijven van de `/predict` integratietest werd een bug ontdekt in `predictor.py`. DeepLabV3 geeft een dictionary terug (`{"out": tensor}`), maar de code deed direct `output.argmax(dim=1)` op die dictionary. De fix was één regel:
+
+```python
+# voor de fix
+output = _model(tensor)
+
+# na de fix
+output = _model(tensor)["out"]
+```
+
+Dit is een concreet voorbeeld van hoe het schrijven van tests niet alleen kwaliteit bewaakt, maar ook bestaande fouten blootlegt.
+
+### CI-pipeline resultaat
+
+De pipeline in `.gitlab-ci.yml` draait automatisch bij elke push. De `test` stage moet slagen voordat de `deploy` stage (MkDocs) wordt uitgevoerd. Bij een falende test stopt de pipeline en is de fout direct zichtbaar in GitLab.
+
+## Bronnen
 
 #### 1. Pytest documentatie
 
 https://docs.pytest.org/
 
+- Pytest laat je tests schrijven als gewone functies met `assert` statements, zonder verplichte klassen zoals bij `unittest`. 
+  - Dat maakt tests leesbaarder en sneller te schrijven.
+- Pytest ondersteunt zowel unit tests, integratietests als functionele tests en biedt features zoals parametrized testing en fixtures.
+- Fixtures zorgen ervoor dat test-setup (zoals mocking of database-connecties) herbruikbaar en modulair is, met configureerbare scopes (function, module, session).
+- Relevant voor dit project: we gebruiken een `@pytest.fixture` om de FastAPI `TestClient` aan te maken met een gemockt model. Dat is precies hoe fixtures bedoeld zijn.
+
 #### 2. FastAPI TestClient
 
 https://fastapi.tiangolo.com/tutorial/testing/
 
+- De `TestClient` is gebaseerd op HTTPX en maakt het mogelijk om endpoints te testen zonder een live server op te starten.
+- Doordat de TestClient direct met de applicatiecode communiceert, zijn tests sneller en betrouwbaarder, wat ze ideaal maakt voor CI-pipelines.
+- De workflow is: maak een `TestClient` aan met de FastAPI app, schrijf functies die beginnen met `test_`, en gebruik standaard de `assert` statements.
+- Relevant voor dit project: we testen `/health` en `/predict` met `TestClient` zonder dat uvicorn draait.
+
 #### 3. GitLab CI Stages
 
 https://docs.gitlab.com/ee/ci/yaml/#stages
+
+- Stages zijn sequentiële fasen die gerelateerde jobs groeperen. Alle jobs binnen een stage draaien parallel, de volgende stage start pas als alle jobs in de vorige stage geslaagd zijn.
+- Een best practice is om snellere jobs eerst te draaien zodat fouten vroeg worden gevonden (fail-fast). Als een job faalt, draait de rest van de pipeline niet meer.
+- Voor eenvoudige projecten is een basic pipeline (build -> test -> deploy) voldoende. Complexere projecten kunnen het `needs` keyword gebruiken voor parallelle uitvoering.
+- Relevant voor dit project: Onze pipeline heeft twee stages (`test`-> `deploy`). De test-stage moet slagen voordat MkDocs wordt gedeployed.
 
 #### 4. BoKSA AI Engineer - Adviseren
 
@@ -133,7 +190,7 @@ https://boksa.hbo-ict-hva.nl/profiles/ai-engineer/advice/adviseren-ai-oplossing/
 
 https://boksa.hbo-ict-hva.nl/profiles/ai-engineer/design/design-principles/
 
-### Beslissingen 
+## Beslissingen 
 
 | Beslissing | Keuze | Reden |
 | -- | -- | -- |
