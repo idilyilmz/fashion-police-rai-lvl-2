@@ -1,7 +1,7 @@
+import pytest
+import os
 import torch
-
 from torchvision.models.segmentation import deeplabv3_resnet50
-
 from src.model.segmentation.model import get_model
 from src.model.segmentation.predictor import _load_checkpoint_state
 
@@ -37,6 +37,10 @@ def test_model_runs_on_cpu():
 
     assert output is not None, "Model did not produce any output on CPU"
 
+@pytest.mark.skipif(
+    not os.path.exists("checkpoints/segmentation_model/best_model_20260316_183413.pth"),
+    reason="Checkpoint not available in CI"
+)
 def test_model_loads_and_predicts():
     """
     Verify that the segmentation model loads correctly from checkpoint
@@ -50,8 +54,7 @@ def test_model_loads_and_predicts():
     _load_checkpoint_state(model, ck["model_state_dict"]) # Load the model weights using the same logic as in predictor.py
     model.eval()
 
-    # dummy input
-    tensor = torch.randn(1, 3, 256, 256)
+    tensor = torch.randn(1, 3, 256, 256) # dummy input
 
     with torch.no_grad():
         output = model(tensor)
