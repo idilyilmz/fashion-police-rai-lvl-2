@@ -10,7 +10,6 @@ dependencies = [
     "pyyaml>=6.0.3",
     "scikit-learn>=1.8.0",
     "albumentations>=2.0.8",
-    "insightface>=0.7.3",
     "onnxruntime>=1.22.1",
     "torch",
     "torchvision",
@@ -23,6 +22,9 @@ dependencies = [
     "simsimd>=6.5.16",
     "huggingface-hub>=1.7.1",
 ]
+
+[project.optional-dependencies]
+face = ["insightface"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu128" }
