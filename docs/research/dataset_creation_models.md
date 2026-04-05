@@ -1,4 +1,4 @@
-# dataset creatie met een efficientere pipeline
+# herontwerpen van de dataset creatie voor een efficientere pipeline
 
 ## context
 
@@ -60,7 +60,7 @@ In het praktische deel heb ik een pose model gebruikt om beide taken tegelijk ui
 
 Uit de test bleek dat dit werkt. Het model kan personen detecteren en de keypoints waren bruikbaar genoeg om te bepalen of iemand stond. Daarmee is bewezen dat één pose model deze twee taken kan combineren.
 
-Tijdens de test had het model een gemiddelde inference van 162,33 ms per frame. Dat komt neer op ongeveer 6.16 FPS.
+Tijdens de test had het model een gemiddelde inference van 126ms per frame en ±7.9 FPS.
 
 code is te vinden in [1-model-test-code](tests\pose_pipeline\test_pose_1model.py)
 
@@ -97,7 +97,7 @@ en in [2-model-test-code](tests\pose_pipeline\test_pose_2model.py)
 
 ### Verklaring
 
-Dit verschil komt vooraal doordat MediaPipe relatief licht is in vergelijking met YOLO. In de huidige pipeline wordt een zware detectiestap (YOLO) gecombineerd met een lichtere pose-stap (MediaPipe).
+Dit verschil komt vooral doordat MediaPipe relatief licht is in vergelijking met YOLO. In de huidige pipeline wordt een zware detectiestap (YOLO) gecombineerd met een lichtere pose-stap (MediaPipe).
 
 Het pose model combineert deze twee stappen in één model, maar is zelf ook zwaarder dan alleen detectie. Daardoor wordt de totale inference tijd wel lager, maar niet extreem veel lager.
 
