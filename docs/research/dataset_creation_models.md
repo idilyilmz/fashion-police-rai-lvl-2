@@ -54,6 +54,16 @@ Dit ga ik praktisch testen door een pose-model direct te gebruiken voor beide ta
 
 Hiervoor ga ik een pose-model draaien op beelden uit de huidige pipeline en de output bekijken. Daarbij let ik erop of het model duidelijke bounding boxes van personen geeft en of de keypoints bruikbaar genoeg zijn om standing detection op te baseren. Op die manier wordt duidelijk of één pose-model deze twee taken in de praktijk kan combineren.
 
+### Resultaat van de praktische test
+
+In het praktische deel heb ik een pose model gebruikt om beide taken tegelijk uit te voeren. Tijdens deze test gaf het model zowel bounding boxes van personen als pose keypoints terug. Daardoor kon hetzelfde model worden gebruikt voor person extraction en standing detection.
+
+Uit de test bleek dat dit werkt. Het model kan personen detecteren en de keypoints waren bruikbaar genoeg om te bepalen of iemand stond. Daarmee is bewezen dat één pose model deze twee taken kan combineren.
+
+Tijdens de test had het model een gemiddelde inference van 162,33 ms per frame. Dat komt neer op ongeveer 6.16 FPS.
+
+code is te vinden in [1-model-test-code](tests\pose_pipeline\test_pose_1model.py)
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
