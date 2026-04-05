@@ -107,6 +107,26 @@ De one-model pipeline is iets sneller dan de huidige pipeline, met een verschil 
 
 Op basis van deze resultaten lijkt een pipeline met alleen YOLO-pose daarom beter zodat realtime inference lagere latency heeft dan een 2 model pipeline.
 
+## Welke aanpak is het beste om verder op door te bouwen?
+
+Op basis van het onderzoek zijn er twee mogelijke aanpakken:
+
+- 2-model pipeline: YOLO voor person detection + MediaPipe voor standing detection  
+- 1-model pipeline: één pose model (zoals YOLO-pose) voor beide taken  
+
+Uit de tests blijkt dat de 1-model pipeline technisch werkt en ongeveer 12,5% sneller is dan de 2-model pipeline. Dit komt doordat beide taken in één inference worden uitgevoerd in plaats van twee losse stappen.
+
+Daarom is de 1-model pipeline de betere keuze om verder op door te bouwen. Deze aanpak gebruikt één model voor zowel person extraction als standing detection, waardoor er minder stappen per frame nodig zijn en de totale latency lager is.
+
+Omdat het doel is om zo dicht mogelijk bij realtime performance te komen op een Raspberry Pi met de CPU, is het belangrijk om het aantal inferencestappen per frame zo laag mogelijk te houden. De 1-model pipeline doet dit beter dan de 2-model pipeline.
+
+De beste aanpak is dus:
+
+- één pose model gebruiken voor zowel person detection als standing detection
+- de pipeline zo licht mogelijk houden om realtime performance te verbeteren
+
+De 2-model pipeline werkt, maar is minder efficiënt doordat er twee aparte modellen per frame moeten draaien. Daarom is deze aanpak minder geschikt om verder op door te bouwen.
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
