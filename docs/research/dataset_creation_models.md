@@ -82,18 +82,30 @@ De integratie is makkelijker, omdat alle informatie uit één model komt. Dit ma
 
 Een nadeel is dat één model beide taken moet uitvoeren, wat mogelijk minder goed werkt dan twee gespecialiseerde modellen. Ook kan de performance anders uitvallen, omdat het model meer moet doen per inference.
 
-### praktisch
+### Praktisch
 
 Met tests is bewezen dat de one-model pipeline iets sneller is dan de huidige pipeline met twee modellen.
 
 De huidige pipeline (YOLO + MediaPipe) had een gemiddelde van ongeveer 144 ms per frame (±6.9 FPS). De one-model pipeline met een pose model had een gemiddelde van ongeveer 126 ms per frame(±7.9 FPS).
 
-Dit betekent dat de one-model pipeline ongeveer **12% sneller** is dan de huidige pipeline.
+Dit betekent dat de one-model pipeline ongeveer 12,5% sneller is dan de huidige pipeline.
 
 (tests zijn uitgevoerd op CPU en kunnen andere uitkomsten geven op andere devices).
 
 code is te vinden in [1-model-test-code](tests\pose_pipeline\test_pose_1model.py)
 en in [2-model-test-code](tests\pose_pipeline\test_pose_2model.py)
+
+### Verklaring
+
+Dit verschil komt vooraal doordat MediaPipe relatief licht is in vergelijking met YOLO. In de huidige pipeline wordt een zware detectiestap (YOLO) gecombineerd met een lichtere pose-stap (MediaPipe).
+
+Het pose model combineert deze twee stappen in één model, maar is zelf ook zwaarder dan alleen detectie. Daardoor wordt de totale inference tijd wel lager, maar niet extreem veel lager.
+
+### Conclusie
+
+De one-model pipeline is iets sneller dan de huidige pipeline, met een verschil van ongeveer 12,5%.
+
+Op basis van deze resultaten lijkt een pipeline met alleen YOLO-pose daarom beter zodat realtime inference lagere latency heeft dan een 2 model pipeline.
 
 ## sources
 
