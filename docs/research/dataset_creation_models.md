@@ -105,7 +105,7 @@ Het pose model combineert deze twee stappen in één model, maar is zelf ook zwa
 
 De one-model pipeline is iets sneller dan de huidige pipeline, met een verschil van ongeveer 12,5%.
 
-Op basis van deze resultaten lijkt een pipeline met alleen YOLO-pose daarom beter zodat realtime inference lagere latency heeft dan een 2 model pipeline.
+Op basis van deze resultaten lijkt een pipeline met alleen YOLO-pose daarom beter geschikt voor realtime inference met lagere latency dan een 2 model pipeline.
 
 ## Welke aanpak is het beste om verder op door te bouwen?
 
