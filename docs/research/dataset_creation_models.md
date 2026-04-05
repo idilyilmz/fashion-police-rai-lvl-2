@@ -64,6 +64,16 @@ Tijdens de test had het model een gemiddelde inference van 162,33 ms per frame. 
 
 code is te vinden in [1-model-test-code](tests\pose_pipeline\test_pose_1model.py)
 
+## Wat zijn de verschillen tussen de huidige pipeline en een pipeline met maar 1 model in complexiteit, snelheid en onderhoudbaarheid?
+
+### Huidige pipeline (YOLO + MediaPipe)
+
+De huidige pipeline bestaat uit twee modellen: YOLO voor person detection en MediaPipe voor standing detection. Deze modellen moeten op elkaar aangesloten worden, wat zorgt voor extra complexiteit in de code.
+
+Daarnaast moeten beide modellen apart worden beheerd, geconfigureerd en mogelijk geoptimaliseerd. Dit maakt het systeem lastiger te onderhouden en uit te breiden.
+
+Een voordeel van deze aanpak is dat beide modellen gespecialiseerd zijn in hun taak. YOLO is sterk in detectie en MediaPipe is goed in pose estimation, wat kan zorgen voor stabiele resultaten.
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
