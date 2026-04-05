@@ -48,6 +48,16 @@ def save_hash_index(index: dict, index_path: Path) -> None:
         json.dump(index, f, indent=2)
 
 
+def log_summary(unique: list[Path], duplicates: list[dict]) -> None:
+    """Log a summary of the integration results."""
+    logger.info(
+        "Integration complete: %d new, %d duplicates skipped",
+        len(unique), len(duplicates),
+    )
+    for dup in duplicates:
+        logger.info("  Skipped: %s (%s)", dup["file"], dup["reason"])
+
+
 def find_duplicates(
     new_files: list[Path],
     index: dict,
