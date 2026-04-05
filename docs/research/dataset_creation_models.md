@@ -74,6 +74,14 @@ Daarnaast moeten beide modellen apart worden beheerd, geconfigureerd en mogelijk
 
 Een voordeel van deze aanpak is dat beide modellen gespecialiseerd zijn in hun taak. YOLO is sterk in detectie en MediaPipe is goed in pose estimation, wat kan zorgen voor stabiele resultaten.
 
+### One-model pipeline (pose model)
+
+In een one-model pipeline wordt het pose model gebruikt voor zowel person detection als standing detection. Hierdoor wordt de pipeline simpeler, omdat er minder losse onderdelen zijn.
+
+De integratie is makkelijker, omdat alle informatie uit één model komt. Dit maakt de code overzichtelijker en kan het onderhoud eenvoudiger maken.
+
+Een nadeel is dat één model beide taken moet uitvoeren, wat mogelijk minder goed werkt dan twee gespecialiseerde modellen. Ook kan de performance anders uitvallen, omdat het model meer moet doen per inference.
+
 ## sources
 
 een paar belangrijke sources voor deze learning story
