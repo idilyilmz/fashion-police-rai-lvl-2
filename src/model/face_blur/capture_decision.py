@@ -3,10 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-try:
-    from .standing_filter import frame_has_standing_person
-except ImportError:
-    from standing_filter import frame_has_standing_person
+from .standing_filter import frame_has_standing_person
 
 
 @dataclass

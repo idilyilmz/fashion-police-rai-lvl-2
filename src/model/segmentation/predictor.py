@@ -113,6 +113,7 @@ def load_model(config):
          state_dict = ck  # Direct state_dict
       _load_checkpoint_state(_model, state_dict)
       _model.to(_device)
+      
    except RuntimeError as exc:
       # Some GPUs (for example older compute capability cards) are unsupported by the installed torch CUDA build.
       if _device.type == "cuda" and "no kernel image is available for execution on the device" in str(exc):
@@ -144,7 +145,7 @@ def predict(tensor):
    raise RuntimeError("Model not loaded. Call load_model(config) first.")
 
   with torch.no_grad():
-   output = _model(tensor) # shape [1, num_classes, H, W]
+   output = _model(tensor)["out"] # shape [1, num_classes, H, W]
 
   mask = output.argmax(dim=1).squeeze(0)
   

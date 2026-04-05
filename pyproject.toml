@@ -3,19 +3,18 @@ name = "studio-rai-group-project-hx1r"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "setuptools<81",
     "pillow<12",
     "pyyaml>=6.0.3",
     "scikit-learn>=1.8.0",
     "albumentations>=2.0.8",
-    "insightface>=0.7.3",
     "onnxruntime>=1.22.1",
     "torch",
     "torchvision",
     "torchaudio",
-    "opencv-python>=4.13.0.92",
+    "opencv-python-headless>=4.13.0.92",  # was: "opencv-python>=4.13.0.92"
     "mediapipe==0.10.14",
     "uvicorn>=0.42.0",
     "fastapi>=0.135.1",
@@ -24,6 +23,10 @@ dependencies = [
     "huggingface-hub>=1.7.1",
     "watchdog>=6.0.0",
 ]
+
+[project.optional-dependencies]
+face = ["insightface"]
+dev = ["pytest"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu128" }
@@ -36,4 +39,4 @@ url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
 [tool.pytest.ini_options]
-pythonpath = ["src/model"]
+pythonpath = [".", "src/model", "src"]

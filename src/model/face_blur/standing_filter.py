@@ -360,6 +360,9 @@ def frame_has_standing_person(
             return False
 
     # ===== Fallback: bbox aspect ratio heuristic (only when pose failed/disabled) ====="
+    if not allow_bbox_fallback:
+        return False
+    
     if not person_detections:
         return False
 
