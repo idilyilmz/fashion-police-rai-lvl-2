@@ -23,6 +23,7 @@ dependencies = [
     "huggingface-hub>=1.7.1",
     "watchdog>=6.0.0",
     "ultralytics>=8.4.33",
+    "imagehash>=4.3.2",
 ]
 
 [project.optional-dependencies]
