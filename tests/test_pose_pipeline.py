@@ -352,7 +352,7 @@ def process_frame(
             debug_info
         )
 
-        should_save = is_standing if save_standing_only else True
+        should_save = bool(is_standing)
 
         crop_path = None
         if should_save:
