@@ -3,10 +3,17 @@ import cv2
 import json
 import time
 import argparse
+import sys
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from src.model.face_blur.standing_filter import is_standing_pose_landmarks
 from src.model.utils.person_extraction import detect_people_with_yolo
 
