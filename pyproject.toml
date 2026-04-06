@@ -22,6 +22,7 @@ dependencies = [
     "simsimd>=6.5.16",
     "huggingface-hub>=1.7.1",
     "watchdog>=6.0.0",
+    "ultralytics>=8.4.33",
 ]
 
 [project.optional-dependencies]
