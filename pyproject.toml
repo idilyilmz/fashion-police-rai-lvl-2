@@ -14,7 +14,9 @@ dependencies = [
     "torch",
     "torchvision",
     "torchaudio",
-    "opencv-python-headless>=4.13.0.92",  # was: "opencv-python>=4.13.0.92"
+    "opencv-python>=4.13.0.92; sys_platform == 'win32'",
+    "opencv-python>=4.13.0.92; sys_platform == 'darwin'",
+    "opencv-python-headless>=4.13.0.92; sys_platform == 'linux'",
     "mediapipe==0.10.14",
     "uvicorn>=0.42.0",
     "fastapi>=0.135.1",
