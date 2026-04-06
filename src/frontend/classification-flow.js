@@ -60,8 +60,10 @@ function updateUI(isStreaming) {
         feedPlaceholder.style.display = 'none';
         cameraFeed.style.display = 'block';
         
-        // Point to the stream directly at /camera/start (with disable_standing)
-        cameraFeed.src = `${BASE_URL}/camera/start?disable_standing=true&_t=${Date.now()}`;
+        // Only set the stream source once to avoid reopening the stream on each status poll.
+        if (!cameraFeed.src || !cameraFeed.src.includes('/camera/start?disable_standing=true')) {
+            cameraFeed.src = `${BASE_URL}/camera/start?disable_standing=true&_t=${Date.now()}`;
+        }
     } else {
         statusText.textContent = "Offline";
         statusText.className = "status-offline";
@@ -156,6 +158,3 @@ cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking vi
 
 // Check current status on load
 document.addEventListener('DOMContentLoaded', checkStatus);
-
-// Optionally poll status every few seconds to keep sync
-setInterval(checkStatus, 5000);

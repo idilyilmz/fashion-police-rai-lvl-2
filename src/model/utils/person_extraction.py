@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
 import json
+import time
 from pathlib import Path
 from typing import Any
 from datetime import datetime, timezone
@@ -13,6 +14,215 @@ from PIL import Image
 from src.model.utils.bbox_validation import compute_iou, is_valid_single_person
 
 BoundingBox = tuple[int, int, int, int]
+
+
+@dataclass(slots=True)
+class PersonDatasetSelectionConfig:
+    min_detection_width: int = 110
+    min_detection_height: int = 220
+    min_stable_frames_before_save: int = 8
+    track_timeout_seconds: float = 30.0
+    overlap_iou_threshold: float = 0.3
+    standing_only: bool = True
+    standing_keypoint_confidence: float = 0.25
+    standing_min_leg_angle_deg: float = 130.0
+    standing_min_body_height_ratio: float = 0.45
+
+
+@dataclass(slots=True)
+class PersonDatasetSelectionState:
+    last_seen_per_track_id: dict[int, float]
+    consecutive_valid_frames_per_track_id: dict[int, int]
+    saved_track_ids: set[int]
+
+
+@dataclass(slots=True)
+class PersonDatasetSelectionResult:
+    detections_to_save: list[dict[str, Any]]
+    filtered_detections: list[dict[str, Any]]
+    stable_track_ids: set[int]
+    skipped_overlap_or_other: int
+    skipped_small: int
+    skipped_no_id: int
+    skipped_wait: int
+    skipped_seen: int
+    skipped_not_standing: int
+
+
+def is_valid_storage_candidate(
+    bbox: BoundingBox,
+    min_width: int = 140,
+    min_height: int = 220,
+) -> bool:
+    """Filter small detections so partial persons are not persisted."""
+
+    x1, y1, x2, y2 = bbox
+    width = x2 - x1
+    height = y2 - y1
+
+    if width <= 0 or height <= 0:
+        return False
+
+    if width < min_width:
+        return False
+
+    if height < min_height:
+        return False
+
+    return True
+
+
+def create_person_dataset_selection_state() -> PersonDatasetSelectionState:
+    return PersonDatasetSelectionState(
+        last_seen_per_track_id={},
+        consecutive_valid_frames_per_track_id={},
+        saved_track_ids=set(),
+    )
+
+
+def _is_standing_detection(
+    detection: dict[str, Any],
+    standing_keypoint_confidence: float,
+    standing_min_leg_angle_deg: float,
+    standing_min_body_height_ratio: float,
+) -> bool:
+    from src.model.face_blur.pose_standing_filter import is_standing_pose
+
+    keypoints_xy = detection.get("keypoints_xy")
+    if keypoints_xy is None:
+        return False
+
+    keypoints_conf = detection.get("keypoints_conf")
+    keypoints_xy_np = np.asarray(keypoints_xy)
+    if keypoints_xy_np.ndim != 2 or keypoints_xy_np.shape[0] < 17:
+        return False
+
+    if keypoints_conf is None:
+        keypoints_conf_np = np.ones((keypoints_xy_np.shape[0],), dtype=np.float32)
+    else:
+        keypoints_conf_np = np.asarray(keypoints_conf)
+
+    if keypoints_conf_np.ndim != 1 or keypoints_conf_np.shape[0] < 17:
+        return False
+
+    return is_standing_pose(
+        keypoints_xy=keypoints_xy_np,
+        keypoints_conf=keypoints_conf_np,
+        keypoint_confidence=standing_keypoint_confidence,
+        min_leg_angle_deg=standing_min_leg_angle_deg,
+        min_body_height_ratio=standing_min_body_height_ratio,
+    )
+
+
+def select_person_detections_for_save(
+    *,
+    detections: list[dict[str, Any]],
+    frame_shape: tuple[int, ...],
+    state: PersonDatasetSelectionState,
+    now_monotonic: float | None = None,
+    config: PersonDatasetSelectionConfig | None = None,
+) -> PersonDatasetSelectionResult:
+    """Apply overlap, stability, standing and dedupe rules to detections."""
+
+    config = config or PersonDatasetSelectionConfig()
+    now_monotonic = time.monotonic() if now_monotonic is None else now_monotonic
+
+    filtered_detections, _ = filter_detections_by_overlap(
+        detections=detections,
+        frame_shape=frame_shape,
+        iou_threshold=config.overlap_iou_threshold,
+    )
+
+    for detection in filtered_detections:
+        bbox, tracking_id = _parse_detection(detection)
+        if tracking_id is None:
+            continue
+        if not is_valid_storage_candidate(
+            bbox,
+            min_width=config.min_detection_width,
+            min_height=config.min_detection_height,
+        ):
+            continue
+
+        state.last_seen_per_track_id[tracking_id] = now_monotonic
+        state.consecutive_valid_frames_per_track_id[tracking_id] = (
+            state.consecutive_valid_frames_per_track_id.get(tracking_id, 0) + 1
+        )
+
+    expired_track_ids: list[int] = []
+    for tracking_id, last_seen_time in list(state.last_seen_per_track_id.items()):
+        if now_monotonic - last_seen_time > config.track_timeout_seconds:
+            expired_track_ids.append(tracking_id)
+
+    for tracking_id in expired_track_ids:
+        state.last_seen_per_track_id.pop(tracking_id, None)
+        state.consecutive_valid_frames_per_track_id.pop(tracking_id, None)
+        state.saved_track_ids.discard(tracking_id)
+
+    stable_track_ids: set[int] = {
+        tracking_id
+        for tracking_id, frame_count in state.consecutive_valid_frames_per_track_id.items()
+        if frame_count >= config.min_stable_frames_before_save
+    }
+
+    detections_to_save: list[dict[str, Any]] = []
+    skipped_overlap_or_other = len(detections) - len(filtered_detections)
+    skipped_small = 0
+    skipped_no_id = 0
+    skipped_wait = 0
+    skipped_seen = 0
+    skipped_not_standing = 0
+
+    for detection in filtered_detections:
+        bbox, tracking_id = _parse_detection(detection)
+
+        if not is_valid_storage_candidate(
+            bbox,
+            min_width=config.min_detection_width,
+            min_height=config.min_detection_height,
+        ):
+            skipped_small += 1
+            continue
+
+        if tracking_id is None:
+            skipped_no_id += 1
+            continue
+
+        if tracking_id in state.saved_track_ids:
+            skipped_seen += 1
+            continue
+
+        if tracking_id not in stable_track_ids:
+            skipped_wait += 1
+            continue
+
+        if config.standing_only and not _is_standing_detection(
+            detection,
+            standing_keypoint_confidence=config.standing_keypoint_confidence,
+            standing_min_leg_angle_deg=config.standing_min_leg_angle_deg,
+            standing_min_body_height_ratio=config.standing_min_body_height_ratio,
+        ):
+            skipped_not_standing += 1
+            continue
+
+        detections_to_save.append(
+            {
+                "bbox": bbox,
+                "tracking_id": tracking_id,
+            }
+        )
+
+    return PersonDatasetSelectionResult(
+        detections_to_save=detections_to_save,
+        filtered_detections=filtered_detections,
+        stable_track_ids=stable_track_ids,
+        skipped_overlap_or_other=skipped_overlap_or_other,
+        skipped_small=skipped_small,
+        skipped_no_id=skipped_no_id,
+        skipped_wait=skipped_wait,
+        skipped_seen=skipped_seen,
+        skipped_not_standing=skipped_not_standing,
+    )
 
 
 @dataclass(slots=True)
@@ -84,22 +294,25 @@ def _clip_bbox_to_frame(bbox: BoundingBox, frame_shape: tuple[int, ...]) -> Boun
 
 def detect_people_with_yolo(
     frame: np.ndarray,
-    model_name: str = "yolo11n.pt",
+    model_name: str = "yolo11n-pose.pt",
     confidence: float = 0.25,
     device: str | None = None,
     use_tracking: bool = True,
     tracker_config: str = "bytetrack.yaml",
+    include_keypoints: bool = False,
 ) -> list[dict[str, Any]]:
     """Run YOLO person detection on a frame.
 
     Args:
         frame: Input frame as RGB numpy array.
-        model_name: YOLO model name or path (for example "yolo11n.pt").
+        model_name: YOLO model name or path (for example "yolo11n-pose.pt").
         confidence: Confidence threshold for detections.
         device: Optional device override (for example "cpu" or "cuda:0").
         use_tracking: When True, run YOLO in tracking mode to populate
             per-person tracking ids across frames.
         tracker_config: Tracker config name/path used by YOLO tracking.
+        include_keypoints: When True and available, include pose keypoints
+            as "keypoints_xy" and "keypoints_conf" in each detection.
 
     Returns:
         A list of detection dictionaries with keys:
@@ -139,15 +352,27 @@ def detect_people_with_yolo(
     if getattr(result.boxes, "id", None) is not None:
         tracking_ids = result.boxes.id.detach().cpu().numpy().astype(int)
 
+    keypoints_xy = None
+    keypoints_conf = None
+    if include_keypoints and getattr(result, "keypoints", None) is not None:
+        if getattr(result.keypoints, "xy", None) is not None:
+            keypoints_xy = result.keypoints.xy.detach().cpu().numpy()
+        if getattr(result.keypoints, "conf", None) is not None:
+            keypoints_conf = result.keypoints.conf.detach().cpu().numpy()
+
     detections: list[dict[str, Any]] = []
     for idx, (x1, y1, x2, y2) in enumerate(xyxy):
         tracking_id = int(tracking_ids[idx]) if tracking_ids is not None else None
-        detections.append(
-            {
-                "bbox": (int(x1), int(y1), int(x2), int(y2)),
-                "tracking_id": tracking_id,
-            }
-        )
+        detection: dict[str, Any] = {
+            "bbox": (int(x1), int(y1), int(x2), int(y2)),
+            "tracking_id": tracking_id,
+        }
+        if include_keypoints and keypoints_xy is not None and idx < len(keypoints_xy):
+            detection["keypoints_xy"] = keypoints_xy[idx]
+            if keypoints_conf is not None and idx < len(keypoints_conf):
+                detection["keypoints_conf"] = keypoints_conf[idx]
+
+        detections.append(detection)
 
     return detections
 
@@ -194,7 +419,7 @@ def extract_person_samples(
 def extract_person_samples_with_yolo(
     frame: np.ndarray,
     metadata: dict[str, Any] | None = None,
-    model_name: str = "yolo11n.pt",
+    model_name: str = "yolo11n-pose.pt",
     confidence: float = 0.25,
     device: str | None = None,
     overlap_iou_threshold: float = 0.3,
@@ -298,7 +523,7 @@ def filter_detections_by_overlap(
 def extract_person_samples_from_image_path(
     image_path: str | Path,
     metadata: dict[str, Any] | None = None,
-    model_name: str = "yolo11n.pt",
+    model_name: str = "yolo11n-pose.pt",
     confidence: float = 0.25,
     device: str | None = None,
     overlap_iou_threshold: float = 0.3,
