@@ -32,3 +32,4 @@ test_*.png
 
 *.mp4
 *.pth
+*.pt

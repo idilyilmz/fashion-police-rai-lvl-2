@@ -1,0 +1,9 @@
+{
+  "frames_processed": 199,
+  "persons_detected_total": 199,
+  "persons_standing_total": 29,
+  "avg_yolo_ms": 105.0305438401112,
+  "avg_mediapipe_ms": 35.73807879308959,
+  "avg_frame_total_ms": 143.7843037610078,
+  "avg_pipeline_fps": 6.954862066600523
+}

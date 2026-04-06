@@ -1,5 +1,5 @@
 import threading
-from datetime import date
+from datetime import date, datetime, timezone
 from collections import deque
 
 import sys
@@ -21,16 +21,39 @@ from PIL import Image, ImageDraw
 
 from src.model.face_blur.face_recognizer import detect_face_area_and_landmarks, get_face_analyzer, verify_no_faces_recognized
 from src.model.face_blur.standing_filter import detect_people_bboxes, get_setup_quality_info
-from src.model.face_blur.capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
+from src.model.face_blur.capture_decision import evaluate_capture_decision_from_flags
+from src.model.face_blur.pose_standing_filter import (
+	PoseStandingFilterConfig,
+	PoseStandingThrottleConfig,
+	TimedStandingPoseEvaluator,
+	is_standing_pose,
+)
+from src.model.utils.person_extraction import (
+	PersonDatasetSelectionConfig,
+	create_person_dataset_selection_state,
+	detect_people_with_yolo,
+	extract_person_samples,
+	select_person_detections_for_save,
+	persist_person_samples,
+)
 # ========== Frame filtering configuration ==========
 # Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
 # These are tunable parameters - adjust for your use case:
 STRICT_CONFIRMATION_WINDOW_SIZE = 4  # Keep last 4 strict evaluations
 STRICT_CONFIRMATION_MIN_POSITIVES = 2  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
 STRICT_EVALUATION_INTERVAL_SECONDS = 0.25  # Check strict mode every 250ms
+POSE_EVALUATION_INTERVAL_SECONDS = 0.25  # Run pose inference at most every 250ms unless forced by sampling.
 SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
 SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
 REVIEW_OUTPUT_DIR = "face_blur_review_frames"
+POSE_STANDING_MODEL_NAME = "yolo11n-pose.pt"
+POSE_STANDING_DETECTION_CONFIDENCE = 0.25
+POSE_STANDING_DEVICE = "cpu"
+PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD = 0.30
+DRAW_POSE_DEBUG_OVERLAY = True
+POSE_DEBUG_OVERLAY_INTERVAL_FRAMES = 3
+POSE_DEBUG_KEYPOINT_CONFIDENCE = 0.20
+INFO_PANEL_HEIGHT_PX = 78
 
 DATASET_CREATION_RUNS_FOLDER = "dataset_creation_runs"
 
@@ -41,7 +64,7 @@ def get_face_areas(model, np_image) -> list:
 	_, face_areas, _ = detect_face_area_and_landmarks(model, rgb_image)
 	return face_areas
 
-def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path,save_frame_to_disk: bool = True):
+def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path, save_frame_to_disk: bool = True):
 	rgb_image = cv2.cvtColor(np_image, cv2.COLOR_BGR2RGB)
 	image = Image.fromarray(rgb_image)
 	image_censor = ImageDraw.Draw(image)
@@ -53,7 +76,7 @@ def apply_blur(np_image, face_areas: list, file_path: Path, output_dir: Path,sav
 		image_censor.rectangle([(x0, y0), (x1, y1)], fill="black")
 
 	if save_frame_to_disk:
-		output_path = output_dir / f"{file_path.stem}_blurred.png"
+		output_path = output_dir / f"Uploaded - {file_path.stem}.png"
 		image.save(output_path)
 
 	return cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
@@ -66,6 +89,121 @@ def save_review_frame(np_image, frame_name: str, subfolder: str = "raw"):
 	output_dir.mkdir(parents=True, exist_ok=True)
 	output_path = output_dir / f"{frame_name}.png"
 	cv2.imwrite(str(output_path), np_image)
+
+
+def _detection_is_standing_pose(detection: dict[str, object]) -> bool:
+	keypoints_xy = detection.get("keypoints_xy")
+	if keypoints_xy is None:
+		return False
+
+	keypoints_conf = detection.get("keypoints_conf")
+	keypoints_xy_np = np.asarray(keypoints_xy)
+	if keypoints_xy_np.ndim != 2 or keypoints_xy_np.shape[0] < 17:
+		return False
+
+	if keypoints_conf is None:
+		keypoints_conf_np = np.ones((keypoints_xy_np.shape[0],), dtype=np.float32)
+	else:
+		keypoints_conf_np = np.asarray(keypoints_conf)
+
+	if keypoints_conf_np.ndim != 1 or keypoints_conf_np.shape[0] < 17:
+		return False
+
+	return is_standing_pose(
+		keypoints_xy=keypoints_xy_np,
+		keypoints_conf=keypoints_conf_np,
+		keypoint_confidence=0.25,
+		min_leg_angle_deg=130.0,
+		min_body_height_ratio=0.45,
+	)
+
+
+def _draw_pose_debug_overlay(
+	frame_bgr: np.ndarray,
+	detections: list[dict[str, object]],
+	keypoint_conf_threshold: float = POSE_DEBUG_KEYPOINT_CONFIDENCE,
+) -> np.ndarray:
+	output = frame_bgr.copy()
+
+	for idx, detection in enumerate(detections, start=1):
+		bbox_raw = detection.get("bbox")
+		if bbox_raw is None or len(bbox_raw) != 4:
+			continue
+
+		x1, y1, x2, y2 = [int(v) for v in bbox_raw]
+		is_standing = _detection_is_standing_pose(detection)
+		box_color = (0, 220, 0) if is_standing else (0, 0, 220)
+		cv2.rectangle(output, (x1, y1), (x2, y2), box_color, 2)
+
+		label = f"P{idx} standing={'Y' if is_standing else 'N'}"
+		cv2.putText(
+			output,
+			label,
+			(x1, max(20, y1 - 8)),
+			cv2.FONT_HERSHEY_SIMPLEX,
+			0.5,
+			box_color,
+			2,
+			cv2.LINE_AA,
+		)
+
+		keypoints_xy = detection.get("keypoints_xy")
+		if keypoints_xy is None:
+			continue
+
+		kpts_xy = np.asarray(keypoints_xy)
+		kpts_conf = detection.get("keypoints_conf")
+		if kpts_conf is None:
+			kpts_conf_np = np.ones((kpts_xy.shape[0],), dtype=np.float32)
+		else:
+			kpts_conf_np = np.asarray(kpts_conf)
+
+		for kp_idx in range(min(len(kpts_xy), len(kpts_conf_np))):
+			if float(kpts_conf_np[kp_idx]) < keypoint_conf_threshold:
+				continue
+			px, py = int(kpts_xy[kp_idx][0]), int(kpts_xy[kp_idx][1])
+			cv2.circle(output, (px, py), 3, (255, 200, 0), -1, cv2.LINE_AA)
+
+	return output
+
+
+def _compose_frame_with_info_panel(
+	frame_bgr: np.ndarray,
+	status_text: str,
+	status_color: tuple[int, int, int],
+	setup_text: str,
+	setup_color: tuple[int, int, int],
+	panel_height: int = INFO_PANEL_HEIGHT_PX,
+) -> np.ndarray:
+	h, w = frame_bgr.shape[:2]
+	canvas = np.zeros((h + panel_height, w, 3), dtype=np.uint8)
+	canvas[:panel_height, :] = (24, 24, 24)
+	canvas[panel_height:, :] = frame_bgr
+
+	if status_text:
+		cv2.putText(
+			canvas,
+			status_text,
+			(12, 30),
+			cv2.FONT_HERSHEY_SIMPLEX,
+			0.72,
+			status_color,
+			2,
+			cv2.LINE_AA,
+		)
+	if setup_text:
+		cv2.putText(
+			canvas,
+			setup_text,
+			(12, 62),
+			cv2.FONT_HERSHEY_SIMPLEX,
+			0.62,
+			setup_color,
+			2,
+			cv2.LINE_AA,
+		)
+
+	return canvas
 
 class WebcamStream:
 	"""Captures a webcam or video stream and applies real-time face blurring to every frame."""
@@ -86,6 +224,9 @@ class WebcamStream:
 		self.status_color = (255, 255, 255)
 		self.setup_text = ""
 		self.setup_color = (255, 255, 255)
+		self.disable_standing = False
+		self._debug_frame_counter = 0
+		self._last_pose_overlay_detections: list[dict[str, object]] = []
 
 	def _run_evaluation_loop(self, run_output_dir):
 		start_time = time.monotonic()
@@ -93,6 +234,36 @@ class WebcamStream:
 		next_strict_eval_time = start_time
 		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
 		last_strict_standing_confirmed = False
+		selection_state = create_person_dataset_selection_state()
+		selection_config = PersonDatasetSelectionConfig(
+			min_detection_width=140,
+			min_detection_height=220,
+			min_stable_frames_before_save=8,
+			track_timeout_seconds=30.0,
+			overlap_iou_threshold=PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD,
+			standing_only=True,
+			standing_keypoint_confidence=0.25,
+			standing_min_leg_angle_deg=130.0,
+			standing_min_body_height_ratio=0.45,
+		)
+		pose_evaluator = TimedStandingPoseEvaluator(
+			filter_config=PoseStandingFilterConfig(
+				model_name=POSE_STANDING_MODEL_NAME,
+				detection_confidence=POSE_STANDING_DETECTION_CONFIDENCE,
+				device=POSE_STANDING_DEVICE,
+			),
+			throttle_config=PoseStandingThrottleConfig(
+				min_interval_seconds=POSE_EVALUATION_INTERVAL_SECONDS,
+			),
+		)
+		last_setup_info = {
+			"setup_ok": False,
+			"person_count": 0,
+			"max_height_ratio": 0.0,
+			"max_bottom_ratio": 0.0,
+			"required_min_height_ratio": 0.0,
+			"required_min_bottom_ratio": 0.0,
+		}
 		
 		while not self.stop_requested:
 			if self.current_frame_for_eval is None:
@@ -105,20 +276,31 @@ class WebcamStream:
 			now = time.monotonic()
 			should_sample_frame = now >= next_save_time
 			should_run_strict_eval = now >= next_strict_eval_time
+			should_refresh_setup_info = should_run_strict_eval or should_sample_frame
 
-			# Run the heavy detection decoupled from the camera stream
-			detections = detect_people_bboxes(frame)
-			setup_info = get_setup_quality_info(frame, detections=detections)
+			# Force a fresh pose result for strict eval or when a sample decision is due.
+			live_standing_candidate = pose_evaluator.evaluate(
+				frame,
+				now_monotonic=now,
+				force=should_refresh_setup_info,
+			)
 
-			decision = evaluate_capture_decision(
-				frame=frame,
-				detections=detections,
+			if should_refresh_setup_info:
+				detections = detect_people_bboxes(frame)
+				setup_info = get_setup_quality_info(frame, detections=detections)
+				last_setup_info = setup_info
+			else:
+				setup_info = last_setup_info
+
+			decision = evaluate_capture_decision_from_flags(
 				confirmation_history=strict_confirmation_history,
 				should_sample_frame=should_sample_frame,
 				should_run_strict_eval=should_run_strict_eval,
 				last_strict_standing_confirmed=last_strict_standing_confirmed,
 				window_size=STRICT_CONFIRMATION_WINDOW_SIZE,
 				min_positives=STRICT_CONFIRMATION_MIN_POSITIVES,
+				live_standing_candidate=live_standing_candidate,
+				strict_standing_result=live_standing_candidate,
 			)
 			last_strict_standing_confirmed = decision.last_strict_standing_confirmed
 			if should_run_strict_eval:
@@ -140,20 +322,69 @@ class WebcamStream:
 			if should_sample_frame:
 				sample_name = f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"
 				if should_save:
-					print(f"Saved sampled frame: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
-					
-					# Need to blur the frame for saving. 
-					# Use the model lock to prevent the other thread from mutating the C++ model state concurrently
-					with self.model_lock:
-						face_areas = get_face_areas(self.model, frame)
-						
-					blurred_frame = apply_blur(frame, face_areas, Path(sample_name), output_dir=run_output_dir, save_frame_to_disk=True)
+					print(f"Sample approved: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
+
+					frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+					detections = detect_people_with_yolo(
+						frame=frame_rgb,
+						model_name=POSE_STANDING_MODEL_NAME,
+						confidence=POSE_STANDING_DETECTION_CONFIDENCE,
+						device=POSE_STANDING_DEVICE,
+						use_tracking=True,
+						include_keypoints=True,
+					)
+					selection = select_person_detections_for_save(
+						detections=detections,
+						frame_shape=frame_rgb.shape,
+						state=selection_state,
+						now_monotonic=time.monotonic(),
+						config=selection_config,
+					)
+
+					samples = extract_person_samples(
+						frame=frame_rgb,
+						detections=selection.detections_to_save,
+						metadata={
+							"source": "webcam",
+							"timestamp": datetime.now(timezone.utc).isoformat(),
+						},
+					)
+
+					for sample in samples:
+						crop_bgr = cv2.cvtColor(sample.cropped_image, cv2.COLOR_RGB2BGR)
+						with self.model_lock:
+							face_areas = get_face_areas(self.model, crop_bgr)
+						blurred_bgr = apply_blur(
+							crop_bgr,
+							face_areas,
+							Path(sample_name),
+							output_dir=run_output_dir,
+							save_frame_to_disk=False,
+						)
+						sample.cropped_image = cv2.cvtColor(blurred_bgr, cv2.COLOR_BGR2RGB)
+
+					records, _ = persist_person_samples(
+						samples=samples,
+						output_dir=run_output_dir,
+						image_stem=sample_name.replace(" ", "_"),
+						default_source="webcam",
+						default_timestamp=datetime.now(timezone.utc).isoformat(),
+						sample_cooldown_seconds=0.0,
+					)
+					for record in records:
+						tracking_id = record.get("tracking_id")
+						if tracking_id is not None:
+							selection_state.saved_track_ids.add(int(tracking_id))
+					print(
+						f"Saved extracted standing persons: {len(records)} "
+						f"(raw={len(detections)} kept={len(selection.filtered_detections)} standing={len(selection.detections_to_save)})"
+					)
 					
 					if SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
 						setup_tag = "setup_ok" if setup_info["setup_ok"] else "setup_adjust"
 						review_name = f"{sample_name}_saved_{setup_tag}"
 						save_review_frame(frame, review_name, subfolder="raw")
-						save_review_frame(blurred_frame, review_name, subfolder="preview")
+						save_review_frame(frame, review_name, subfolder="preview")
 				else:
 					print(f"Skipped sampled frame: standing not confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
 					
@@ -169,6 +400,13 @@ class WebcamStream:
 
 	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False, disable_standing: bool = False):
 		"""Open the camera and start reading frames in a loop.""" 
+		self.disable_standing = disable_standing
+		if disable_standing:
+			self.status_text = ""
+			self.setup_text = ""
+			self._last_pose_overlay_detections = []
+			self._debug_frame_counter = 0
+
 		self.capture = cv2.VideoCapture(self.camera_source)
 		if not self.capture.isOpened():
 			raise SystemExit("Unable to open camera source.")
@@ -219,16 +457,39 @@ class WebcamStream:
 					save_frame_to_disk=False
 				)
 
-				# Draw the most recently evaluated status from the background thread
-				if self.status_text:
-					cv2.putText(blurred_frame, self.status_text, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, self.status_color, 2, cv2.LINE_AA)
-				if self.setup_text:
-					cv2.putText(blurred_frame, self.setup_text, (12, 58), cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.setup_color, 2, cv2.LINE_AA)
+				if DRAW_POSE_DEBUG_OVERLAY and not self.disable_standing:
+					self._debug_frame_counter += 1
+					if (self._debug_frame_counter % POSE_DEBUG_OVERLAY_INTERVAL_FRAMES) == 0:
+						frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+						self._last_pose_overlay_detections = detect_people_with_yolo(
+							frame=frame_rgb,
+							model_name=POSE_STANDING_MODEL_NAME,
+							confidence=POSE_STANDING_DETECTION_CONFIDENCE,
+							device=POSE_STANDING_DEVICE,
+							use_tracking=False,
+							include_keypoints=True,
+						)
+
+					blurred_frame = _draw_pose_debug_overlay(
+						blurred_frame,
+						self._last_pose_overlay_detections,
+					)
+
+				if self.disable_standing:
+					composed_frame = blurred_frame
+				else:
+					composed_frame = _compose_frame_with_info_panel(
+						blurred_frame,
+						status_text=self.status_text,
+						status_color=self.status_color,
+						setup_text=self.setup_text,
+						setup_color=self.setup_color,
+					)
 				
-				self.latest_frame = blurred_frame.copy()
+				self.latest_frame = composed_frame.copy()
 				
 				if not headless:
-					cv2.imshow("Face Blur Preview", blurred_frame)
+					cv2.imshow("Face Blur Preview", composed_frame)
 					if cv2.waitKey(1) & 0xFF == ord("q"):
 						break
 				else:
@@ -243,6 +504,10 @@ class WebcamStream:
 	def stop(self):
 		"""Release the VideoWriter and camera capture to free resources."""
 		self.stop_requested = True
+		self.current_frame_for_eval = None
+		if self.eval_thread and self.eval_thread.is_alive() and threading.current_thread() is not self.eval_thread:
+			self.eval_thread.join(timeout=2.0)
+		self.eval_thread = None
 		if self._writer:
 			self._writer.release()
 		if self.capture:

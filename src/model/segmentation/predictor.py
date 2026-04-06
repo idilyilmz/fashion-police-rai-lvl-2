@@ -11,6 +11,29 @@ _model = None
 _device = None
 
 
+def _extract_logits(model_output):
+   """Normalize segmentation model outputs to a logits tensor."""
+
+   if isinstance(model_output, torch.Tensor):
+      return model_output
+
+   if isinstance(model_output, dict):
+      if "out" in model_output:
+         return model_output["out"]
+      raise TypeError(
+         f"Model output dict does not contain 'out' key. Keys: {list(model_output.keys())}"
+      )
+
+   if isinstance(model_output, (list, tuple)) and model_output:
+      first = model_output[0]
+      if isinstance(first, torch.Tensor):
+         return first
+      if isinstance(first, dict) and "out" in first:
+         return first["out"]
+
+   raise TypeError(f"Unsupported model output type: {type(model_output).__name__}")
+
+
 def _load_checkpoint_state(model, state_dict):
    """Load checkpoints saved either with or without the wrapper prefix."""
 
@@ -63,7 +86,7 @@ def _load_checkpoint_state(model, state_dict):
 def pre_process(image_bytes, config):
    """Opens image from bytes, resizes, normalizes, returns tensor."""
 
-   input_size = config["inference"]["input_size"]
+   input_size = tuple(config["inference"]["input_size"])  # Convert to tuple (H, W)
    mean = config["inference"]["normalize_mean"]
    std = config["inference"]["normalize_std"]
 
@@ -76,7 +99,9 @@ def pre_process(image_bytes, config):
     transforms.Normalize(mean=mean, std=std),
    ])
 
-   return transform(image).unsqueeze(0), original  # add batch dimension and return original image
+   tensor = transform(image).unsqueeze(0)  # add batch dimension
+   print(f"[DEBUG] Preprocessed tensor shape: {tensor.shape}, expected: [1, 3, {input_size[0]}, {input_size[1]}]")
+   return tensor, original  # return batch tensor and original image
     
 
 def load_model(config):
@@ -88,6 +113,13 @@ def load_model(config):
     return _model # already loaded
 
    checkpoint_path = config["inference"]["checkpoint"]
+   # Resolve to absolute path from project root if relative
+   from pathlib import Path
+   cp = Path(checkpoint_path)
+   if not cp.is_absolute():
+      # predictor.py is at src/model/segmentation/predictor.py, so parents[3] is project root
+      project_root = Path(__file__).resolve().parents[3]
+      checkpoint_path = str(project_root / checkpoint_path)
    num_classes = config["model"]["num_classes"] # from config
 
    device_str = config.get("inference", {}).get("device", "cpu")
@@ -97,16 +129,25 @@ def load_model(config):
 
    try:
       ck = torch.load(checkpoint_path, map_location="cpu")
-      state_dict = ck["model_state_dict"] # checkpoint should have "model_state_dict" key with weights
+      # Handle both formats: dict with "model_state_dict" key or direct state_dict
+      if isinstance(ck, dict) and "model_state_dict" in ck:
+         state_dict = ck["model_state_dict"]
+      else:
+         state_dict = ck  # Direct state_dict
       _load_checkpoint_state(_model, state_dict)
       _model.to(_device)
+      
    except RuntimeError as exc:
       # Some GPUs (for example older compute capability cards) are unsupported by the installed torch CUDA build.
       if _device.type == "cuda" and "no kernel image is available for execution on the device" in str(exc):
          print("Warning: CUDA is unavailable for this GPU/PyTorch build. Falling back to CPU for inference.")
          _device = torch.device("cpu")
+         print(f"Loading checkpoint from: {checkpoint_path}")
          ck = torch.load(checkpoint_path, map_location="cpu")
-         state_dict = ck["model_state_dict"]
+         if isinstance(ck, dict) and "model_state_dict" in ck:
+            state_dict = ck["model_state_dict"]
+         else:
+            state_dict = ck  # Direct state_dict
          _load_checkpoint_state(_model, state_dict)
          _model.to(_device)
       else:
@@ -127,7 +168,7 @@ def predict(tensor):
    raise RuntimeError("Model not loaded. Call load_model(config) first.")
 
   with torch.no_grad():
-   output = _model(tensor) # shape [1, num_classes, H, W]
+    output = _extract_logits(_model(tensor)) # shape [1, num_classes, H, W]
 
   mask = output.argmax(dim=1).squeeze(0)
   

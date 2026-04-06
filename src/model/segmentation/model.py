@@ -10,7 +10,7 @@ class DeepLabV3(nn.Module):
 
     def __init__(self, num_classes: int, use_aux_classifier: bool = False) -> None:
         super().__init__()
-        self._model = models.segmentation.deeplabv3_resnet50(weights="DEFAULT")
+        self._model = models.segmentation.deeplabv3_resnet50(weights=None, weights_backbone=None)
         # Replace the segmentation head to match our label space.
         self._model.classifier[4] = nn.Conv2d(256, num_classes, kernel_size=1)
 
