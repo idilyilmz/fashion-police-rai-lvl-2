@@ -2,6 +2,10 @@ image: python:3.12-slim
 
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  NUMEXPR_NUM_THREADS: "1"
 
 stages:
   - test
