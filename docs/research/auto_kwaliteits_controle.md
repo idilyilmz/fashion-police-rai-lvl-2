@@ -1,6 +1,6 @@
 # Learning Story: Automatische kwaliteitscontroles voor het fashion-police systeem
 
-**Sprint**: 3
+**Sprint**: 2
 
 **Auteur**: Idil Yilmaz
 
