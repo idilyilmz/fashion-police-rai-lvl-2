@@ -21,16 +21,24 @@ from PIL import Image, ImageDraw
 
 from src.model.face_blur.face_recognizer import detect_face_area_and_landmarks, get_face_analyzer, verify_no_faces_recognized
 from src.model.face_blur.standing_filter import detect_people_bboxes, get_setup_quality_info
-from src.model.face_blur.capture_decision import evaluate_capture_decision, should_save_from_confirmation_window
+from src.model.face_blur.capture_decision import evaluate_capture_decision_from_flags
+from src.model.face_blur.pose_standing_filter import (
+	PoseStandingFilterConfig,
+	PoseStandingThrottleConfig,
+	TimedStandingPoseEvaluator,
+)
 # ========== Frame filtering configuration ==========
 # Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
 # These are tunable parameters - adjust for your use case:
 STRICT_CONFIRMATION_WINDOW_SIZE = 4  # Keep last 4 strict evaluations
 STRICT_CONFIRMATION_MIN_POSITIVES = 2  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
 STRICT_EVALUATION_INTERVAL_SECONDS = 0.25  # Check strict mode every 250ms
+POSE_EVALUATION_INTERVAL_SECONDS = 0.25  # Run pose inference at most every 250ms unless forced by sampling.
 SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
 SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
 REVIEW_OUTPUT_DIR = "face_blur_review_frames"
+POSE_STANDING_MODEL_NAME = "yolo11n-pose.pt"
+POSE_STANDING_DETECTION_CONFIDENCE = 0.25
 
 DATASET_CREATION_RUNS_FOLDER = "dataset_creation_runs"
 
@@ -93,6 +101,23 @@ class WebcamStream:
 		next_strict_eval_time = start_time
 		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
 		last_strict_standing_confirmed = False
+		pose_evaluator = TimedStandingPoseEvaluator(
+			filter_config=PoseStandingFilterConfig(
+				model_name=POSE_STANDING_MODEL_NAME,
+				detection_confidence=POSE_STANDING_DETECTION_CONFIDENCE,
+			),
+			throttle_config=PoseStandingThrottleConfig(
+				min_interval_seconds=POSE_EVALUATION_INTERVAL_SECONDS,
+			),
+		)
+		last_setup_info = {
+			"setup_ok": False,
+			"person_count": 0,
+			"max_height_ratio": 0.0,
+			"max_bottom_ratio": 0.0,
+			"required_min_height_ratio": 0.0,
+			"required_min_bottom_ratio": 0.0,
+		}
 		
 		while not self.stop_requested:
 			if self.current_frame_for_eval is None:
@@ -105,20 +130,31 @@ class WebcamStream:
 			now = time.monotonic()
 			should_sample_frame = now >= next_save_time
 			should_run_strict_eval = now >= next_strict_eval_time
+			should_refresh_setup_info = should_run_strict_eval or should_sample_frame
 
-			# Run the heavy detection decoupled from the camera stream
-			detections = detect_people_bboxes(frame)
-			setup_info = get_setup_quality_info(frame, detections=detections)
+			# Force a fresh pose result for strict eval or when a sample decision is due.
+			live_standing_candidate = pose_evaluator.evaluate(
+				frame,
+				now_monotonic=now,
+				force=should_refresh_setup_info,
+			)
 
-			decision = evaluate_capture_decision(
-				frame=frame,
-				detections=detections,
+			if should_refresh_setup_info:
+				detections = detect_people_bboxes(frame)
+				setup_info = get_setup_quality_info(frame, detections=detections)
+				last_setup_info = setup_info
+			else:
+				setup_info = last_setup_info
+
+			decision = evaluate_capture_decision_from_flags(
 				confirmation_history=strict_confirmation_history,
 				should_sample_frame=should_sample_frame,
 				should_run_strict_eval=should_run_strict_eval,
 				last_strict_standing_confirmed=last_strict_standing_confirmed,
 				window_size=STRICT_CONFIRMATION_WINDOW_SIZE,
 				min_positives=STRICT_CONFIRMATION_MIN_POSITIVES,
+				live_standing_candidate=live_standing_candidate,
+				strict_standing_result=live_standing_candidate,
 			)
 			last_strict_standing_confirmed = decision.last_strict_standing_confirmed
 			if should_run_strict_eval:
