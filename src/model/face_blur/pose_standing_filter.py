@@ -35,8 +35,8 @@ def _get_pose_model(model_name: str):
 class PoseStandingFilterConfig:
     model_name: str = "yolo11n-pose.pt"
     detection_confidence: float = 0.25
-    keypoint_confidence: float = 0.40
-    min_leg_angle_deg: float = 145.0
+    keypoint_confidence: float = 0.25
+    min_leg_angle_deg: float = 130.0
     min_body_height_ratio: float = 0.45
     device: str | None = None
 
@@ -81,21 +81,14 @@ def is_standing_pose(
     min_leg_angle_deg: float,
     min_body_height_ratio: float,
 ) -> bool:
-    required = [
-        LEFT_SHOULDER,
-        RIGHT_SHOULDER,
-        LEFT_HIP,
-        RIGHT_HIP,
-        LEFT_KNEE,
-        RIGHT_KNEE,
-        LEFT_ANKLE,
-        RIGHT_ANKLE,
-    ]
-
-    for idx in required:
+    def is_valid(idx: int) -> bool:
         _, conf = _extract_keypoint_xy_conf(keypoints_xy, keypoints_conf, idx)
-        if conf < keypoint_confidence:
-            return False
+        return conf >= keypoint_confidence
+
+    # Torso anchors must be reliable.
+    torso_required = [LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP]
+    if not all(is_valid(idx) for idx in torso_required):
+        return False
 
     l_shoulder, _ = _extract_keypoint_xy_conf(keypoints_xy, keypoints_conf, LEFT_SHOULDER)
     r_shoulder, _ = _extract_keypoint_xy_conf(keypoints_xy, keypoints_conf, RIGHT_SHOULDER)
@@ -108,16 +101,34 @@ def is_standing_pose(
 
     shoulder_mid = _midpoint(l_shoulder, r_shoulder)
     hip_mid = _midpoint(l_hip, r_hip)
-    knee_mid = _midpoint(l_knee, r_knee)
-    ankle_mid = _midpoint(l_ankle, r_ankle)
+    valid_left_leg = is_valid(LEFT_HIP) and is_valid(LEFT_KNEE) and is_valid(LEFT_ANKLE)
+    valid_right_leg = is_valid(RIGHT_HIP) and is_valid(RIGHT_KNEE) and is_valid(RIGHT_ANKLE)
 
-    vertical_order_ok = shoulder_mid[1] < hip_mid[1] < knee_mid[1] < ankle_mid[1]
+    left_leg_ok = False
+    right_leg_ok = False
+    if valid_left_leg:
+        left_leg_angle = _angle_degrees(l_hip, l_knee, l_ankle)
+        left_leg_ok = (left_leg_angle >= min_leg_angle_deg) and (l_hip[1] < l_knee[1] < l_ankle[1])
+    if valid_right_leg:
+        right_leg_angle = _angle_degrees(r_hip, r_knee, r_ankle)
+        right_leg_ok = (right_leg_angle >= min_leg_angle_deg) and (r_hip[1] < r_knee[1] < r_ankle[1])
 
-    left_leg_angle = _angle_degrees(l_hip, l_knee, l_ankle)
-    right_leg_angle = _angle_degrees(r_hip, r_knee, r_ankle)
-    leg_ok = (left_leg_angle >= min_leg_angle_deg) or (right_leg_angle >= min_leg_angle_deg)
+    leg_ok = left_leg_ok or right_leg_ok
+    if not leg_ok:
+        return False
 
-    body_height = float(ankle_mid[1] - shoulder_mid[1])
+    ankle_ys: list[float] = []
+    if valid_left_leg:
+        ankle_ys.append(float(l_ankle[1]))
+    if valid_right_leg:
+        ankle_ys.append(float(r_ankle[1]))
+    if not ankle_ys:
+        return False
+
+    lowest_ankle_y = max(ankle_ys)
+    vertical_order_ok = shoulder_mid[1] < hip_mid[1] < lowest_ankle_y
+
+    body_height = float(lowest_ankle_y - shoulder_mid[1])
     shoulder_width = float(np.linalg.norm(r_shoulder - l_shoulder))
     if shoulder_width < 1e-6:
         shoulder_width = 1.0

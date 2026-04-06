@@ -11,6 +11,27 @@ router = APIRouter(prefix="/camera", tags=["camera"])
 webcam_stream = None
 _bg_thread = None
 
+
+def shutdown_camera_stream(join_timeout: float = 3.0) -> bool:
+    """Stop and join the camera background thread if it is running."""
+
+    global webcam_stream, _bg_thread
+
+    if webcam_stream is None:
+        _bg_thread = None
+        return False
+
+    webcam_stream.stop_requested = True
+    webcam_stream.stop()
+
+    if _bg_thread is not None and _bg_thread.is_alive():
+        _bg_thread.join(timeout=join_timeout)
+
+    _bg_thread = None
+    webcam_stream.latest_frame = None
+    webcam_stream.current_frame_for_eval = None
+    return True
+
 @router.get("/start")
 async def start_stream(disable_standing: bool = False):
     global webcam_stream, _bg_thread
@@ -24,9 +45,7 @@ async def start_stream(disable_standing: bool = False):
         # A simple hack is to just stop it to restart with the right mode if needed
         # We can store the current mode on the webcam_stream
         if getattr(webcam_stream, "disable_standing", False) != disable_standing:
-            webcam_stream.stop_requested = True
-            _bg_thread.join()
-            _bg_thread = None
+            shutdown_camera_stream(join_timeout=3.0)
 
     # Start the native loop entirely headless in a background thread if it isn't running
     if _bg_thread is None or not _bg_thread.is_alive():
@@ -73,11 +92,8 @@ async def stop_stream():
     global webcam_stream, _bg_thread
     if webcam_stream is None or webcam_stream.stop_requested:
         return JSONResponse(status_code=400, content={"message": "Stream is not running", "is_streaming": False})
-    
-    # Just set the stop flag instead of directly calling .stop() 
-    # to let the background thread shut itself down cleanly without blowing up OpenCV
-    webcam_stream.stop_requested = True
-    _bg_thread = None
+
+    shutdown_camera_stream(join_timeout=3.0)
     return {"message": "Stream stopped successfully", "is_streaming": False}
 
 @router.get("/status")

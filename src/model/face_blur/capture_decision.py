@@ -65,17 +65,13 @@ def evaluate_capture_decision(
     )
     should_save = should_sample_frame and window_confirmed and updated_last_strict
 
-    if should_sample_frame:
-        positives = sum(confirmation_history)
-        status_text = (
-            f"Standing confirmed ({positives}/{window_size}, saved)"
-            if should_save
-            else f"Standing not confirmed ({positives}/{window_size}, latest={'Y' if updated_last_strict else 'N'})"
-        )
-        status_color = (0, 180, 0) if should_save else (0, 0, 180)
+    positives = sum(confirmation_history)
+    if should_save:
+        status_text = f"Standing confirmed ({positives}/{window_size}, saved)"
+        status_color = (0, 180, 0)
     else:
-        status_text = "Standing candidate" if live_standing_candidate else "No standing candidate"
-        status_color = (0, 200, 200) if live_standing_candidate else (0, 0, 180)
+        status_text = f"Standing not confirmed ({positives}/{window_size}, latest={'Y' if updated_last_strict else 'N'})"
+        status_color = (0, 0, 180)
 
     return CaptureDecision(
         live_standing_candidate=live_standing_candidate,
@@ -111,17 +107,13 @@ def evaluate_capture_decision_from_flags(
     )
     should_save = should_sample_frame and window_confirmed and updated_last_strict
 
-    if should_sample_frame:
-        positives = sum(confirmation_history)
-        status_text = (
-            f"Standing confirmed ({positives}/{window_size}, saved)"
-            if should_save
-            else f"Standing not confirmed ({positives}/{window_size}, latest={'Y' if updated_last_strict else 'N'})"
-        )
-        status_color = (0, 180, 0) if should_save else (0, 0, 180)
+    positives = sum(confirmation_history)
+    if should_save:
+        status_text = f"Standing confirmed ({positives}/{window_size}, saved)"
+        status_color = (0, 180, 0)
     else:
-        status_text = "Standing candidate" if live_standing_candidate else "No standing candidate"
-        status_color = (0, 200, 200) if live_standing_candidate else (0, 0, 180)
+        status_text = f"Standing not confirmed ({positives}/{window_size}, latest={'Y' if updated_last_strict else 'N'})"
+        status_color = (0, 0, 180)
 
     return CaptureDecision(
         live_standing_candidate=live_standing_candidate,

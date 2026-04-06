@@ -11,6 +11,29 @@ _model = None
 _device = None
 
 
+def _extract_logits(model_output):
+   """Normalize segmentation model outputs to a logits tensor."""
+
+   if isinstance(model_output, torch.Tensor):
+      return model_output
+
+   if isinstance(model_output, dict):
+      if "out" in model_output:
+         return model_output["out"]
+      raise TypeError(
+         f"Model output dict does not contain 'out' key. Keys: {list(model_output.keys())}"
+      )
+
+   if isinstance(model_output, (list, tuple)) and model_output:
+      first = model_output[0]
+      if isinstance(first, torch.Tensor):
+         return first
+      if isinstance(first, dict) and "out" in first:
+         return first["out"]
+
+   raise TypeError(f"Unsupported model output type: {type(model_output).__name__}")
+
+
 def _load_checkpoint_state(model, state_dict):
    """Load checkpoints saved either with or without the wrapper prefix."""
 
@@ -145,7 +168,7 @@ def predict(tensor):
    raise RuntimeError("Model not loaded. Call load_model(config) first.")
 
   with torch.no_grad():
-   output = _model(tensor)["out"] # shape [1, num_classes, H, W]
+    output = _extract_logits(_model(tensor)) # shape [1, num_classes, H, W]
 
   mask = output.argmax(dim=1).squeeze(0)
   

@@ -18,16 +18,24 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.model.utils.person_extraction import (
+    PersonDatasetSelectionConfig,
+    create_person_dataset_selection_state,
     detect_people_with_yolo,
     extract_person_samples,
     filter_detections_by_overlap,
     persist_person_samples,
+    select_person_detections_for_save,
 )
+from src.model.face_blur.pose_standing_filter import is_standing_pose
 
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "person_extraction.yaml"
 DEFAULT_CAMERA_CONFIG_PATH = PROJECT_ROOT / "config" / "camera_person_extraction.yaml"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+
+DEFAULT_STANDING_KEYPOINT_CONFIDENCE = 0.25
+DEFAULT_STANDING_MIN_LEG_ANGLE_DEG = 130.0
+DEFAULT_STANDING_MIN_BODY_HEIGHT_RATIO = 0.45
 
 
 def _as_bool(value: Any) -> bool:
@@ -89,7 +97,7 @@ def _resolve_settings(args: argparse.Namespace, config: dict[str, Any]) -> dict[
 
     return {
         "image": image_path,
-        "model": str(pick("model", args.model, "yolo11n.pt")),
+        "model": str(pick("model", args.model, "yolo11n-pose.pt")),
         "conf": float(pick("conf", args.conf, 0.25)),
         "device": pick("device", args.device, None),
         "use_tracking": _as_bool(pick("use_tracking", args.use_tracking, True)),
@@ -107,6 +115,19 @@ def _resolve_settings(args: argparse.Namespace, config: dict[str, Any]) -> dict[
         ),
         "sample_cooldown_seconds": float(
             pick("sample_cooldown_seconds", args.sample_cooldown_seconds, 0.0)
+        ),
+        "standing_only": _as_bool(pick("standing_only", args.standing_only, True)),
+        "standing_eval_interval_frames": int(
+            pick("standing_eval_interval_frames", args.standing_eval_interval_frames, 3)
+        ),
+        "standing_keypoint_confidence": float(
+            pick("standing_keypoint_confidence", args.standing_keypoint_confidence, DEFAULT_STANDING_KEYPOINT_CONFIDENCE)
+        ),
+        "standing_min_leg_angle_deg": float(
+            pick("standing_min_leg_angle_deg", args.standing_min_leg_angle_deg, DEFAULT_STANDING_MIN_LEG_ANGLE_DEG)
+        ),
+        "standing_min_body_height_ratio": float(
+            pick("standing_min_body_height_ratio", args.standing_min_body_height_ratio, DEFAULT_STANDING_MIN_BODY_HEIGHT_RATIO)
         ),
         "metadata_file": metadata_file,
         "debug_image_path": debug_image_path,
@@ -167,7 +188,7 @@ def _resolve_camera_settings(config: dict[str, Any]) -> dict[str, Any]:
     """Resolve webcam extraction settings from YAML config and defaults."""
 
     return {
-        "model": str(config.get("model", "yolo11n.pt")),
+        "model": str(config.get("model", "yolo11n-pose.pt")),
         "conf": float(config.get("conf", 0.45)),
         "device": config.get("device", "cpu"),
         "use_tracking": _as_bool(config.get("use_tracking", True)),
@@ -177,6 +198,17 @@ def _resolve_camera_settings(config: dict[str, Any]) -> dict[str, Any]:
         "track_timeout_seconds": float(config.get("track_timeout_seconds", 30.0)),
         "min_detection_width": int(config.get("min_detection_width", 140)),
         "min_detection_height": int(config.get("min_detection_height", 220)),
+        "standing_only": _as_bool(config.get("standing_only", True)),
+        "standing_eval_interval_frames": int(config.get("standing_eval_interval_frames", 3)),
+        "standing_keypoint_confidence": float(
+            config.get("standing_keypoint_confidence", DEFAULT_STANDING_KEYPOINT_CONFIDENCE)
+        ),
+        "standing_min_leg_angle_deg": float(
+            config.get("standing_min_leg_angle_deg", DEFAULT_STANDING_MIN_LEG_ANGLE_DEG)
+        ),
+        "standing_min_body_height_ratio": float(
+            config.get("standing_min_body_height_ratio", DEFAULT_STANDING_MIN_BODY_HEIGHT_RATIO)
+        ),
         "output_dir": Path(config.get("output_dir", "outputs/camera_person_crops")),
     }
 
@@ -188,6 +220,38 @@ def _normalize_detection(
     tracking_id_raw = detection.get("tracking_id")
     tracking_id = None if tracking_id_raw is None else int(tracking_id_raw)
     return bbox, tracking_id
+
+
+def _detection_is_standing_pose(
+    detection: dict[str, Any],
+    keypoint_confidence: float,
+    min_leg_angle_deg: float,
+    min_body_height_ratio: float,
+) -> bool:
+    keypoints_xy = detection.get("keypoints_xy")
+    if keypoints_xy is None:
+        return False
+
+    keypoints_conf = detection.get("keypoints_conf")
+    keypoints_xy_np = np.asarray(keypoints_xy)
+    if keypoints_xy_np.ndim != 2 or keypoints_xy_np.shape[0] < 17:
+        return False
+
+    if keypoints_conf is None:
+        keypoints_conf_np = np.ones((keypoints_xy_np.shape[0],), dtype=np.float32)
+    else:
+        keypoints_conf_np = np.asarray(keypoints_conf)
+
+    if keypoints_conf_np.ndim != 1 or keypoints_conf_np.shape[0] < 17:
+        return False
+
+    return is_standing_pose(
+        keypoints_xy=keypoints_xy_np,
+        keypoints_conf=keypoints_conf_np,
+        keypoint_confidence=keypoint_confidence,
+        min_leg_angle_deg=min_leg_angle_deg,
+        min_body_height_ratio=min_body_height_ratio,
+    )
 
 
 def is_valid_storage_candidate(
@@ -298,6 +362,11 @@ def run_camera_person_extraction_loop(
     track_timeout_seconds: float | None = None,
     min_detection_width: int | None = None,
     min_detection_height: int | None = None,
+    standing_only: bool | None = None,
+    standing_eval_interval_frames: int | None = None,
+    standing_keypoint_confidence: float | None = None,
+    standing_min_leg_angle_deg: float | None = None,
+    standing_min_body_height_ratio: float | None = None,
     output_dir: Path | None = None,
 ) -> int:
     """Run live webcam person extraction on an already-open capture device."""
@@ -340,20 +409,58 @@ def run_camera_person_extraction_loop(
         if min_detection_height is not None
         else resolved["min_detection_height"]
     )
+    standing_only = standing_only if standing_only is not None else resolved["standing_only"]
+    standing_eval_interval_frames = (
+        standing_eval_interval_frames
+        if standing_eval_interval_frames is not None
+        else resolved["standing_eval_interval_frames"]
+    )
+    standing_keypoint_confidence = (
+        standing_keypoint_confidence
+        if standing_keypoint_confidence is not None
+        else resolved["standing_keypoint_confidence"]
+    )
+    standing_min_leg_angle_deg = (
+        standing_min_leg_angle_deg
+        if standing_min_leg_angle_deg is not None
+        else resolved["standing_min_leg_angle_deg"]
+    )
+    standing_min_body_height_ratio = (
+        standing_min_body_height_ratio
+        if standing_min_body_height_ratio is not None
+        else resolved["standing_min_body_height_ratio"]
+    )
     if output_dir is None:
         output_dir = PROJECT_ROOT / resolved["output_dir"]
+
+    if standing_eval_interval_frames <= 0:
+        standing_eval_interval_frames = 1
 
     print("Webcam gestart.")
     print("Automatische opslag staat aan.")
     print("Optie 1 actief: minimale bbox-grootte.")
     print("Optie 2 actief: track moet eerst stabiel bestaan.")
+    if standing_only:
+        print(
+            f"Optie 3 actief: alleen staande personen opslaan (eval elke {standing_eval_interval_frames} frames)."
+        )
     print("Een actieve track wordt maar 1 keer opgeslagen.")
     print("Druk op q om te stoppen.")
 
     saved_total = 0
-    last_seen_per_track_id: dict[int, float] = {}
-    consecutive_valid_frames_per_track_id: dict[int, int] = {}
-    saved_track_ids: set[int] = set()
+    selection_state = create_person_dataset_selection_state()
+    selection_config = PersonDatasetSelectionConfig(
+        min_detection_width=min_detection_width,
+        min_detection_height=min_detection_height,
+        min_stable_frames_before_save=min_stable_frames_before_save,
+        track_timeout_seconds=track_timeout_seconds,
+        overlap_iou_threshold=overlap_iou_threshold,
+        standing_only=standing_only,
+        standing_keypoint_confidence=standing_keypoint_confidence,
+        standing_min_leg_angle_deg=standing_min_leg_angle_deg,
+        standing_min_body_height_ratio=standing_min_body_height_ratio,
+    )
+    frame_index = 0
 
     try:
         while True:
@@ -364,6 +471,8 @@ def run_camera_person_extraction_loop(
 
             now_monotonic = time.monotonic()
             timestamp = datetime.now(timezone.utc).isoformat()
+            frame_index += 1
+            should_refresh_standing_state = (frame_index % standing_eval_interval_frames) == 0
 
             frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
 
@@ -375,6 +484,7 @@ def run_camera_person_extraction_loop(
                     device=device,
                     use_tracking=use_tracking,
                     tracker_config=tracker_config,
+                    include_keypoints=standing_only,
                 )
             except Exception as exc:
                 print(f"YOLO detectie fout: {exc}")
@@ -386,76 +496,22 @@ def run_camera_person_extraction_loop(
                 iou_threshold=overlap_iou_threshold,
             )
 
-            for detection in filtered_detections:
-                bbox, tracking_id = _normalize_detection(detection)
+            selection = select_person_detections_for_save(
+                detections=filtered_detections,
+                frame_shape=frame_rgb.shape,
+                state=selection_state,
+                now_monotonic=now_monotonic,
+                config=selection_config,
+            )
 
-                if tracking_id is None:
-                    continue
-
-                if not is_valid_storage_candidate(
-                    bbox,
-                    min_width=min_detection_width,
-                    min_height=min_detection_height,
-                ):
-                    continue
-
-                last_seen_per_track_id[tracking_id] = now_monotonic
-                consecutive_valid_frames_per_track_id[tracking_id] = (
-                    consecutive_valid_frames_per_track_id.get(tracking_id, 0) + 1
-                )
-
-            expired_track_ids: list[int] = []
-            for tracking_id, last_seen_time in list(last_seen_per_track_id.items()):
-                if now_monotonic - last_seen_time > track_timeout_seconds:
-                    expired_track_ids.append(tracking_id)
-
-            for tracking_id in expired_track_ids:
-                last_seen_per_track_id.pop(tracking_id, None)
-                consecutive_valid_frames_per_track_id.pop(tracking_id, None)
-                saved_track_ids.discard(tracking_id)
-
-            stable_track_ids: set[int] = {
-                tracking_id
-                for tracking_id, frame_count in consecutive_valid_frames_per_track_id.items()
-                if frame_count >= min_stable_frames_before_save
-            }
-
-            detections_to_save: list[dict[str, Any]] = []
-            skipped_overlap_or_other = len(detections) - len(filtered_detections)
-            skipped_small = 0
-            skipped_no_id = 0
-            skipped_wait = 0
-            skipped_seen = 0
-
-            for detection in filtered_detections:
-                bbox, tracking_id = _normalize_detection(detection)
-
-                if not is_valid_storage_candidate(
-                    bbox,
-                    min_width=min_detection_width,
-                    min_height=min_detection_height,
-                ):
-                    skipped_small += 1
-                    continue
-
-                if tracking_id is None:
-                    skipped_no_id += 1
-                    continue
-
-                if tracking_id in saved_track_ids:
-                    skipped_seen += 1
-                    continue
-
-                if tracking_id not in stable_track_ids:
-                    skipped_wait += 1
-                    continue
-
-                detections_to_save.append(
-                    {
-                        "bbox": bbox,
-                        "tracking_id": tracking_id,
-                    }
-                )
+            detections_to_save = selection.detections_to_save
+            skipped_overlap_or_other = selection.skipped_overlap_or_other
+            skipped_small = selection.skipped_small
+            skipped_no_id = selection.skipped_no_id
+            skipped_wait = selection.skipped_wait
+            skipped_seen = selection.skipped_seen
+            skipped_not_standing = selection.skipped_not_standing
+            stable_track_ids = selection.stable_track_ids
 
             samples = extract_person_samples(
                 frame=frame_rgb,
@@ -480,7 +536,7 @@ def run_camera_person_extraction_loop(
             for record in records:
                 tracking_id = record.get("tracking_id")
                 if tracking_id is not None:
-                    saved_track_ids.add(int(tracking_id))
+                    selection_state.saved_track_ids.add(int(tracking_id))
 
             saved_now = len(records)
             saved_total += saved_now
@@ -489,7 +545,7 @@ def run_camera_person_extraction_loop(
                 frame_bgr=frame_bgr,
                 detections=detections,
                 filtered_detections=filtered_detections,
-                saved_track_ids=saved_track_ids,
+                saved_track_ids=selection_state.saved_track_ids,
                 stable_track_ids=stable_track_ids,
                 min_detection_width=min_detection_width,
                 min_detection_height=min_detection_height,
@@ -503,6 +559,8 @@ def run_camera_person_extraction_loop(
                 f"skip_overlap={skipped_overlap_or_other} skip_small={skipped_small} "
                 f"skip_no_id={skipped_no_id} skip_wait={skipped_wait} skip_seen={skipped_seen}"
             )
+            if standing_only:
+                info_line_2 = f"{info_line_2} skip_not_standing={skipped_not_standing}"
             info_line_3 = (
                 f"conf={confidence:.2f} stable_frames={min_stable_frames_before_save} "
                 f"timeout={track_timeout_seconds:.1f}s"
@@ -677,6 +735,43 @@ def parse_args() -> argparse.Namespace:
         help="Optional override for per-tracking-id sample cooldown in seconds.",
     )
     parser.add_argument(
+        "--standing-only",
+        dest="standing_only",
+        action="store_true",
+        default=None,
+        help="Save only detections classified as standing using pose keypoints.",
+    )
+    parser.add_argument(
+        "--no-standing-only",
+        dest="standing_only",
+        action="store_false",
+        help="Disable standing-only filtering.",
+    )
+    parser.add_argument(
+        "--standing-eval-interval-frames",
+        type=int,
+        default=None,
+        help="Re-evaluate standing posture every N sampled frames in video/camera mode.",
+    )
+    parser.add_argument(
+        "--standing-keypoint-confidence",
+        type=float,
+        default=None,
+        help="Minimum keypoint confidence used for standing classification.",
+    )
+    parser.add_argument(
+        "--standing-min-leg-angle-deg",
+        type=float,
+        default=None,
+        help="Minimum knee angle in degrees used to classify standing posture.",
+    )
+    parser.add_argument(
+        "--standing-min-body-height-ratio",
+        type=float,
+        default=None,
+        help="Minimum body-height-to-shoulder-width ratio for standing posture.",
+    )
+    parser.add_argument(
         "--debug-image-path",
         type=Path,
         default=None,
@@ -709,6 +804,11 @@ def main() -> int:
     video_max_seconds: float | None = settings["video_max_seconds"]
     overlap_iou_threshold: float = settings["overlap_iou_threshold"]
     sample_cooldown_seconds: float = settings["sample_cooldown_seconds"]
+    standing_only: bool = settings["standing_only"]
+    standing_eval_interval_frames: int = max(1, settings["standing_eval_interval_frames"])
+    standing_keypoint_confidence: float = settings["standing_keypoint_confidence"]
+    standing_min_leg_angle_deg: float = settings["standing_min_leg_angle_deg"]
+    standing_min_body_height_ratio: float = settings["standing_min_body_height_ratio"]
     metadata_file: Path | None = settings["metadata_file"]
     debug_image_path: Path | None = settings["debug_image_path"]
     source: str = settings["source"]
@@ -718,6 +818,9 @@ def main() -> int:
     print(f"Use tracking: {use_tracking}")
     if use_tracking:
         print(f"Tracker config: {tracker_config}")
+    print(
+        f"Standing-only filter: {standing_only} (eval interval frames={standing_eval_interval_frames})"
+    )
     print(f"Overlap IoU threshold: {overlap_iou_threshold:.2f}")
     print(f"Per-person cooldown (seconds): {sample_cooldown_seconds:.2f}")
 
@@ -734,6 +837,7 @@ def main() -> int:
             device=device,
             use_tracking=use_tracking,
             tracker_config=tracker_config,
+            include_keypoints=standing_only,
         )
 
         filtered_detections, overlap_reports = filter_detections_by_overlap(
@@ -741,6 +845,18 @@ def main() -> int:
             frame_shape=frame.shape,
             iou_threshold=overlap_iou_threshold,
         )
+
+        if standing_only:
+            filtered_detections = [
+                detection
+                for detection in filtered_detections
+                if _detection_is_standing_pose(
+                    detection,
+                    keypoint_confidence=standing_keypoint_confidence,
+                    min_leg_angle_deg=standing_min_leg_angle_deg,
+                    min_body_height_ratio=standing_min_body_height_ratio,
+                )
+            ]
 
         if debug_image_path is None:
             debug_image_path = output_dir / f"{image_path.stem}_bboxes.png"
@@ -825,6 +941,7 @@ def main() -> int:
         run_start_timestamp = datetime.now(timezone.utc)
         second = video_start_second
         processed_frames = 0
+        standing_state_per_track_id: dict[int, bool] = {}
 
         print(f"Video mode: sample step {video_sample_step_seconds:.2f}s")
         if duration_seconds is not None:
@@ -851,6 +968,7 @@ def main() -> int:
                 device=device,
                 use_tracking=use_tracking,
                 tracker_config=tracker_config,
+                include_keypoints=standing_only,
             )
 
             filtered_detections, overlap_reports = filter_detections_by_overlap(
@@ -858,6 +976,37 @@ def main() -> int:
                 frame_shape=frame_rgb.shape,
                 iou_threshold=overlap_iou_threshold,
             )
+
+            if standing_only:
+                should_refresh_standing_state = ((processed_frames + 1) % standing_eval_interval_frames) == 0
+                standing_filtered: list[dict[str, Any]] = []
+                for detection in filtered_detections:
+                    _, tracking_id = _normalize_detection(detection)
+                    if tracking_id is not None and not should_refresh_standing_state:
+                        cached_state = standing_state_per_track_id.get(tracking_id)
+                        if cached_state is None:
+                            cached_state = _detection_is_standing_pose(
+                                detection,
+                                keypoint_confidence=standing_keypoint_confidence,
+                                min_leg_angle_deg=standing_min_leg_angle_deg,
+                                min_body_height_ratio=standing_min_body_height_ratio,
+                            )
+                            standing_state_per_track_id[tracking_id] = cached_state
+                        is_standing = cached_state
+                    else:
+                        is_standing = _detection_is_standing_pose(
+                            detection,
+                            keypoint_confidence=standing_keypoint_confidence,
+                            min_leg_angle_deg=standing_min_leg_angle_deg,
+                            min_body_height_ratio=standing_min_body_height_ratio,
+                        )
+                        if tracking_id is not None:
+                            standing_state_per_track_id[tracking_id] = is_standing
+
+                    if is_standing:
+                        standing_filtered.append(detection)
+
+                filtered_detections = standing_filtered
 
             samples = extract_person_samples(
                 frame=frame_rgb,
