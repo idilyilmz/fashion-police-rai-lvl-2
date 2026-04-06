@@ -18,7 +18,7 @@ BoundingBox = tuple[int, int, int, int]
 
 @dataclass(slots=True)
 class PersonDatasetSelectionConfig:
-    min_detection_width: int = 140
+    min_detection_width: int = 110
     min_detection_height: int = 220
     min_stable_frames_before_save: int = 8
     track_timeout_seconds: float = 30.0
