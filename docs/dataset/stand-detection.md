@@ -1,6 +1,4 @@
 # Standing Detection System
-
-## What We Built
 A real-time frame filter that **only saves dataset frames when a person is clearly standing**.
 
 - **Prevents sitting/lying/incomplete frames** from being saved to training dataset
