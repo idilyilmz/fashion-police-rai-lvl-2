@@ -17,7 +17,7 @@ try:
 except ImportError:  # pragma: no cover - optional runtime dependency
     mp = None
 
-DEEPFASHION2_CLASS_NAMES = {
+DEFAULT_DEEPFASHION2_CLASS_NAMES = {
     1: "short_sleeved_shirt",
     2: "long_sleeved_shirt",
     3: "short_sleeved_outwear",
@@ -31,6 +31,17 @@ DEEPFASHION2_CLASS_NAMES = {
     11: "long_sleeved_dress",
     12: "vest_dress",
     13: "sling_dress",
+}
+
+DEFAULT_PEOPLE_CLOTHING_CLASS_NAMES = {
+    1: "upper_body",
+    2: "lower_body",
+    3: "full_body",
+    4: "shoes",
+    5: "accessories",
+    6: "skin",
+    7: "hair",
+    8: "other",
 }
 
 SCORE_FEATURES = [
@@ -108,19 +119,49 @@ DIRECTION_PROTOTYPES = {
     },
 }
 
-LONG_SLEEVE_UPPER_IDS = {2, 4, 11}
-SHORT_SLEEVE_UPPER_IDS = {1, 3, 10}
-OUTERWEAR_IDS = {3, 4}
-VEST_IDS = {5, 12}
-SLING_IDS = {6, 13}
-TROUSERS_IDS = {8}
-SHORTS_IDS = {7}
-SKIRT_IDS = {9}
-DRESS_IDS = {10, 11, 12, 13}
+# Small priors to reduce systematic center-bias toward Research.
+DIRECTION_PRIORS = {
+    "Finance": 1.03,
+    "Corporate": 1.02,
+    "Research": 0.90,
+    "Startup": 1.03,
+    "Creative": 1.04,
+}
 
-UPPER_COLOR_IDS = {1, 2, 3, 4, 5, 6, 10, 11, 12, 13}
-LOWER_COLOR_IDS = {7, 8, 9, 10, 11, 12, 13}
-ACCESSORY_IDS = {6, 13}
+DEFAULT_CLASS_GROUPS_BY_TAXONOMY: dict[str, dict[str, set[int]]] = {
+    "deepfashion2": {
+        "long_sleeve_upper": {2, 4, 11},
+        "short_sleeve_upper": {1, 3, 10},
+        "outerwear": {3, 4},
+        "vest": {5, 12},
+        "sling": {6, 13},
+        "trousers": {8},
+        "shorts": {7},
+        "skirt": {9},
+        "dress": {10, 11, 12, 13},
+        "upper_color": {1, 2, 3, 4, 5, 6, 10, 11, 12, 13},
+        "lower_color": {7, 8, 9, 10, 11, 12, 13},
+        "accessory": {6, 13},
+        "skin": set(),
+        "hair": set(),
+    },
+    "peopleclothing": {
+        "long_sleeve_upper": {1},
+        "short_sleeve_upper": {1},
+        "outerwear": {3},
+        "vest": set(),
+        "sling": set(),
+        "trousers": {2},
+        "shorts": set(),
+        "skirt": set(),
+        "dress": {3},
+        "upper_color": {1, 3},
+        "lower_color": {2, 3, 4},
+        "accessory": {5},
+        "skin": {6},
+        "hair": {7},
+    },
+}
 
 _MODEL: YOLO | None = None
 _RUNTIME: dict[str, Any] | None = None
@@ -177,7 +218,100 @@ def _load_runtime_config() -> dict[str, Any]:
         "class_id_offset": int(inf_cfg.get("class_id_offset", 1)),
         "imgsz": int(inf_cfg.get("imgsz", 960)),
         "device": str(inf_cfg.get("device", "cpu")),
+        "class_names": inf_cfg.get("class_names", {}),
+        "class_groups": inf_cfg.get("class_groups", {}),
+        "taxonomy": str(inf_cfg.get("taxonomy", "peopleclothing")).strip().lower(),
     }
+
+
+def _normalize_class_name_map(raw_class_names: Any) -> dict[int, str]:
+    if not isinstance(raw_class_names, dict):
+        return {}
+
+    parsed: dict[int, str] = {}
+    for key, value in raw_class_names.items():
+        try:
+            cid = int(key)
+        except (TypeError, ValueError):
+            continue
+        label = str(value).strip()
+        if label:
+            parsed[cid] = label
+    return parsed
+
+
+def _extract_model_class_name_map(model: YOLO, class_id_offset: int) -> dict[int, str]:
+    names = getattr(model, "names", None)
+    if isinstance(names, list):
+        return {
+            int(raw_id + class_id_offset): str(label)
+            for raw_id, label in enumerate(names)
+        }
+    if isinstance(names, dict):
+        parsed: dict[int, str] = {}
+        for raw_id, label in names.items():
+            try:
+                final_id = int(raw_id) + class_id_offset
+            except (TypeError, ValueError):
+                continue
+            parsed[final_id] = str(label)
+        return parsed
+    return {}
+
+
+def _resolve_class_name_map(runtime: dict[str, Any], model: YOLO) -> dict[int, str]:
+    configured = _normalize_class_name_map(runtime.get("class_names", {}))
+    from_model = _extract_model_class_name_map(model, int(runtime.get("class_id_offset", 1)))
+
+    if configured and from_model:
+        return {**from_model, **configured}
+    if configured:
+        return configured
+    if from_model:
+        return from_model
+
+    class_offset = int(runtime.get("class_id_offset", 1))
+    if class_offset == 1:
+        return dict(DEFAULT_DEEPFASHION2_CLASS_NAMES)
+    return {
+        int(raw_id): name
+        for raw_id, name in DEFAULT_DEEPFASHION2_CLASS_NAMES.items()
+    }
+
+
+def _infer_taxonomy(runtime: dict[str, Any], class_name_map: dict[int, str]) -> str:
+    forced = str(runtime.get("taxonomy", "peopleclothing")).strip().lower()
+    if forced in DEFAULT_CLASS_GROUPS_BY_TAXONOMY:
+        return forced
+
+    normalized_names = {name.strip().lower() for name in class_name_map.values()}
+    if {"upper_body", "lower_body", "full_body"}.issubset(normalized_names):
+        return "peopleclothing"
+    return "deepfashion2"
+
+
+def _resolve_class_groups(runtime: dict[str, Any], taxonomy: str) -> dict[str, set[int]]:
+    base = {
+        key: set(value)
+        for key, value in DEFAULT_CLASS_GROUPS_BY_TAXONOMY[taxonomy].items()
+    }
+
+    overrides = runtime.get("class_groups", {})
+    if not isinstance(overrides, dict):
+        return base
+
+    for key, value in overrides.items():
+        if key not in base:
+            continue
+        if isinstance(value, (list, tuple, set)):
+            ids: set[int] = set()
+            for item in value:
+                try:
+                    ids.add(int(item))
+                except (TypeError, ValueError):
+                    continue
+            base[key] = ids
+    return base
 
 
 def _get_runtime() -> dict[str, Any]:
@@ -325,6 +459,7 @@ def detect_clothing_items_live(
 ) -> list[dict[str, Any]]:
     runtime = _get_runtime()
     model = _get_model()
+    class_name_map = _resolve_class_name_map(runtime, model)
 
     frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
     inference_size = int(live_imgsz) if live_imgsz is not None else min(int(runtime["imgsz"]), 640)
@@ -361,7 +496,7 @@ def detect_clothing_items_live(
             {
                 "bbox": [x1, y1, x2, y2],
                 "class_id": class_id,
-                "class_name": DEEPFASHION2_CLASS_NAMES.get(class_id, f"class_{class_id}"),
+                "class_name": class_name_map.get(class_id, f"class_{class_id}"),
                 "confidence": float(conf),
             }
         )
@@ -450,6 +585,7 @@ def _extract_features(
     rgb_image: np.ndarray,
     class_masks: dict[int, np.ndarray],
     class_area: dict[int, int],
+    class_groups: dict[str, set[int]],
 ) -> tuple[dict[str, float], dict[str, float], dict[str, float], float]:
     image_h, image_w = rgb_image.shape[:2]
     image_area = max(1, image_h * image_w)
@@ -491,23 +627,47 @@ def _extract_features(
     total_clothing_area = max(1, total_clothing_area)
     clothing_area_ratio_image = total_clothing_area / image_area
 
+    long_sleeve_ids = class_groups["long_sleeve_upper"]
+    short_sleeve_ids = class_groups["short_sleeve_upper"]
+    outerwear_ids = class_groups["outerwear"]
+    vest_ids = class_groups["vest"]
+    sling_ids = class_groups["sling"]
+    trousers_ids = class_groups["trousers"]
+    shorts_ids = class_groups["shorts"]
+    skirt_ids = class_groups["skirt"]
+    dress_ids = class_groups["dress"]
+    upper_color_ids = class_groups["upper_color"]
+    lower_color_ids = class_groups["lower_color"]
+    accessory_ids = class_groups["accessory"]
+    skin_ids = class_groups["skin"]
+
+    skin_area_ratio_image = _union_ratio(class_masks, skin_ids, image_area)
+
+    long_sleeve_presence = _bool_feature(class_area, long_sleeve_ids)
+    short_sleeve_presence = _bool_feature(class_area, short_sleeve_ids)
+
+    if long_sleeve_ids == short_sleeve_ids and long_sleeve_ids:
+        upper_present = _bool_feature(class_area, long_sleeve_ids)
+        long_sleeve_presence = upper_present * (1.0 if skin_area_ratio_image <= 0.11 else 0.0)
+        short_sleeve_presence = upper_present * (1.0 if skin_area_ratio_image >= 0.08 else 0.0)
+
     presence_features = {
-        "has_long_sleeve_upper": _bool_feature(class_area, LONG_SLEEVE_UPPER_IDS),
-        "has_short_sleeve_upper": _bool_feature(class_area, SHORT_SLEEVE_UPPER_IDS),
-        "has_outerwear": _bool_feature(class_area, OUTERWEAR_IDS),
-        "has_vest": _bool_feature(class_area, VEST_IDS),
-        "has_sling": _bool_feature(class_area, SLING_IDS),
-        "has_trousers": _bool_feature(class_area, TROUSERS_IDS),
-        "has_shorts": _bool_feature(class_area, SHORTS_IDS),
-        "has_skirt": _bool_feature(class_area, SKIRT_IDS),
-        "has_dress": _bool_feature(class_area, DRESS_IDS),
+        "has_long_sleeve_upper": long_sleeve_presence,
+        "has_short_sleeve_upper": short_sleeve_presence,
+        "has_outerwear": _bool_feature(class_area, outerwear_ids),
+        "has_vest": _bool_feature(class_area, vest_ids),
+        "has_sling": _bool_feature(class_area, sling_ids),
+        "has_trousers": _bool_feature(class_area, trousers_ids),
+        "has_shorts": _bool_feature(class_area, shorts_ids),
+        "has_skirt": _bool_feature(class_area, skirt_ids),
+        "has_dress": _bool_feature(class_area, dress_ids),
     }
 
-    upper_area_ratio = _union_ratio(class_masks, UPPER_COLOR_IDS, total_clothing_area)
-    lower_area_ratio = _union_ratio(class_masks, LOWER_COLOR_IDS, total_clothing_area)
-    outerwear_area_ratio = _union_ratio(class_masks, OUTERWEAR_IDS, total_clothing_area)
-    dress_area_ratio = _union_ratio(class_masks, DRESS_IDS, total_clothing_area)
-    accessory_area_ratio = _union_ratio(class_masks, ACCESSORY_IDS, total_clothing_area)
+    upper_area_ratio = _union_ratio(class_masks, upper_color_ids, total_clothing_area)
+    lower_area_ratio = _union_ratio(class_masks, lower_color_ids, total_clothing_area)
+    outerwear_area_ratio = _union_ratio(class_masks, outerwear_ids, total_clothing_area)
+    dress_area_ratio = _union_ratio(class_masks, dress_ids, total_clothing_area)
+    accessory_area_ratio = _union_ratio(class_masks, accessory_ids, total_clothing_area)
 
     coverage = _clamp(
         0.22
@@ -521,13 +681,13 @@ def _extract_features(
     )
 
     upper_mask = np.any(
-        np.stack([class_masks[cid] for cid in UPPER_COLOR_IDS if cid in class_masks], axis=0),
+        np.stack([class_masks[cid] for cid in upper_color_ids if cid in class_masks], axis=0),
         axis=0,
-    ) if any(cid in class_masks for cid in UPPER_COLOR_IDS) else np.zeros_like(clothing_union)
+    ) if any(cid in class_masks for cid in upper_color_ids) else np.zeros_like(clothing_union)
     lower_mask = np.any(
-        np.stack([class_masks[cid] for cid in LOWER_COLOR_IDS if cid in class_masks], axis=0),
+        np.stack([class_masks[cid] for cid in lower_color_ids if cid in class_masks], axis=0),
         axis=0,
-    ) if any(cid in class_masks for cid in LOWER_COLOR_IDS) else np.zeros_like(clothing_union)
+    ) if any(cid in class_masks for cid in lower_color_ids) else np.zeros_like(clothing_union)
 
     upper_colors = _compute_color_ratios(rgb_image, upper_mask)
     lower_colors = _compute_color_ratios(rgb_image, lower_mask)
@@ -550,6 +710,7 @@ def _extract_features(
         "dress_area_ratio": dress_area_ratio,
         "accessory_area_ratio": accessory_area_ratio,
         "coverage": coverage,
+        "skin_area_ratio_image": skin_area_ratio_image,
     }
 
     return presence_features, area_features, color_features, float(clothing_area_ratio_image)
@@ -634,6 +795,7 @@ def _score_directions(style_scores: dict[str, float]) -> tuple[list[dict[str, fl
             similarity = 1.0 - abs(style_scores[feature] - prototype[feature])
             contribution_sum += weight * similarity
         raw_score = _clamp(contribution_sum / weight_total)
+        raw_score = _clamp(raw_score * float(DIRECTION_PRIORS.get(direction, 1.0)))
         raw_scores.append((direction, raw_score))
 
     raw_scores.sort(key=lambda item: item[1], reverse=True)
@@ -707,6 +869,9 @@ def _build_explanation(
 def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
     runtime = _get_runtime()
     model = _get_model()
+    class_name_map = _resolve_class_name_map(runtime, model)
+    taxonomy = _infer_taxonomy(runtime, class_name_map)
+    class_groups = _resolve_class_groups(runtime, taxonomy)
 
     image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     rgb_image = np.array(image)
@@ -766,7 +931,7 @@ def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
             else:
                 class_masks[class_id] = resized_mask
 
-            class_name = DEEPFASHION2_CLASS_NAMES.get(class_id, f"class_{class_id}")
+            class_name = class_name_map.get(class_id, f"class_{class_id}")
             area_px = int(resized_mask.sum())
             detected_items.append(
                 {
@@ -779,12 +944,26 @@ def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
 
     class_area = {class_id: int(mask.sum()) for class_id, mask in class_masks.items()}
 
-    presence, area, color, clothing_area_ratio_image = _extract_features(rgb_image, class_masks, class_area)
+    presence, area, color, clothing_area_ratio_image = _extract_features(
+        rgb_image,
+        class_masks,
+        class_area,
+        class_groups,
+    )
     style_scores = _compute_style_scores(presence, area, color)
 
     ranked, top_raw, score_gap = _score_directions(style_scores)
     top3 = ranked[:3]
-    predicted_direction = str(top3[0]["direction"]) if top3 else "Research"
+    predicted_direction = str(top3[0]["direction"]) if top3 else "Corporate"
+
+    # When predictions are nearly tied, avoid defaulting to Research unless it
+    # is meaningfully better than alternatives.
+    if len(top3) >= 2 and predicted_direction == "Research":
+        second_direction = str(top3[1]["direction"])
+        second_raw = float(top3[1].get("raw_score", 0.0))
+        research_margin = float(top_raw - second_raw)
+        if research_margin < 0.035:
+            predicted_direction = second_direction
 
     low_evidence = clothing_area_ratio_image < 0.025 or len(class_masks) <= 1
     ambiguous = score_gap < 0.045
@@ -836,6 +1015,7 @@ def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
         "uncertain": uncertain,
         "detected_items": detected_items_summary,
         "extracted_features": extracted_features,
+        "taxonomy": taxonomy,
         "annotated_image": _image_to_base64(annotated_image),
         "note": "Style-based estimate based on segmented clothing features",
     }
