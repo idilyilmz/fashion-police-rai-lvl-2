@@ -97,6 +97,20 @@ input[type="file"] {
     box-shadow: var(--shadow-blue);
 }
 
+#snapshotBtn {
+    background: linear-gradient(130deg, #2555a8, #3b82f6);
+}
+
+#snapshotBtn.pose-waiting {
+    background: linear-gradient(130deg, #8a5a12, #e8a12f) !important;
+    box-shadow: 0 0 22px rgba(232, 161, 47, 0.35) !important;
+}
+
+#snapshotBtn.pose-capturing {
+    background: linear-gradient(130deg, #146a45, #2bb673) !important;
+    box-shadow: 0 0 22px rgba(43, 182, 115, 0.35) !important;
+}
+
 .upload-button:hover {
     transform: translateY(-2px);
     filter: brightness(1.08);
