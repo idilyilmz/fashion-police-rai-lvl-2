@@ -5,6 +5,10 @@ from fastapi import APIRouter, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from src.model.face_blur.face_blurrer import WebcamStream
+from src.model.work_direction.predictor import (
+    detect_clothing_items_live,
+    draw_clothing_detections,
+)
 
 router = APIRouter(prefix="/camera", tags=["camera"])
 
@@ -33,7 +37,13 @@ def shutdown_camera_stream(join_timeout: float = 3.0) -> bool:
     return True
 
 @router.get("/start")
-async def start_stream(disable_standing: bool = False):
+async def start_stream(
+    disable_standing: bool = False,
+    work_direction_overlay: bool = False,
+    clothing_infer_every_n: int = 8,
+    clothing_live_imgsz: int = 512,
+    clothing_max_det: int = 8,
+):
     global webcam_stream, _bg_thread
 
     # Only instantiate once
@@ -65,6 +75,11 @@ async def start_stream(disable_standing: bool = False):
     async def frame_generator():
         global webcam_stream
         last_frame_id = None
+        last_live_detections = []
+        frame_index = 0
+        infer_every = max(1, int(clothing_infer_every_n))
+        live_imgsz = max(256, int(clothing_live_imgsz))
+        max_det = max(1, int(clothing_max_det))
         try:
             while webcam_stream and not webcam_stream.stop_requested:
                 frame = webcam_stream.latest_frame
@@ -72,10 +87,31 @@ async def start_stream(disable_standing: bool = False):
                 # Only encode and yield if it's a new frame!
                 if frame is not None and id(frame) != last_frame_id:
                     last_frame_id = id(frame)
+                    frame_to_send = frame.copy()
+
+                    if work_direction_overlay:
+                        frame_index += 1
+                        if frame_index % infer_every == 0:
+                            try:
+                                last_live_detections = detect_clothing_items_live(
+                                    frame_to_send,
+                                    live_imgsz=live_imgsz,
+                                    max_det=max_det,
+                                )
+                            except Exception:
+                                # Keep stream running and keep previous detections if one inference fails.
+                                pass
+                        frame_to_send = draw_clothing_detections(frame_to_send, last_live_detections)
+
                     # Serve the latest processed frame down to the browser UI
                     # Use lower JPEG quality (e.g., 70-80) to significantly speed up encoding and network transfer
                     # Offload to a thread to prevent blocking the async loop
-                    ret, buffer = await asyncio.to_thread(cv2.imencode, '.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 65])
+                    ret, buffer = await asyncio.to_thread(
+                        cv2.imencode,
+                        '.jpg',
+                        frame_to_send,
+                        [int(cv2.IMWRITE_JPEG_QUALITY), 65],
+                    )
                     if ret:
                         yield (b'--frame\r\n'
                                b'Content-Type: image/jpeg\r\n\r\n' + buffer.tobytes() + b'\r\n')
