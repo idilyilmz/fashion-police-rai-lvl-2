@@ -14,6 +14,7 @@ router = APIRouter(prefix="/camera", tags=["camera"])
 
 webcam_stream = None
 _bg_thread = None
+_stream_lock = threading.RLock()
 
 
 def shutdown_camera_stream(join_timeout: float = 3.0) -> bool:
@@ -21,20 +22,21 @@ def shutdown_camera_stream(join_timeout: float = 3.0) -> bool:
 
     global webcam_stream, _bg_thread
 
-    if webcam_stream is None:
+    with _stream_lock:
+        if webcam_stream is None:
+            _bg_thread = None
+            return False
+
+        webcam_stream.stop_requested = True
+        webcam_stream.stop()
+
+        if _bg_thread is not None and _bg_thread.is_alive():
+            _bg_thread.join(timeout=join_timeout)
+
         _bg_thread = None
-        return False
-
-    webcam_stream.stop_requested = True
-    webcam_stream.stop()
-
-    if _bg_thread is not None and _bg_thread.is_alive():
-        _bg_thread.join(timeout=join_timeout)
-
-    _bg_thread = None
-    webcam_stream.latest_frame = None
-    webcam_stream.current_frame_for_eval = None
-    return True
+        webcam_stream.latest_frame = None
+        webcam_stream.current_frame_for_eval = None
+        return True
 
 @router.get("/start")
 async def start_stream(
@@ -46,31 +48,41 @@ async def start_stream(
 ):
     global webcam_stream, _bg_thread
 
-    # Only instantiate once
-    if webcam_stream is None:
-        webcam_stream = WebcamStream(0)
+    with _stream_lock:
+        # Only instantiate once
+        if webcam_stream is None:
+            webcam_stream = WebcamStream(0)
 
-    # If stream is running, check if we need to restart it because standing detection mode changed
-    if _bg_thread is not None and _bg_thread.is_alive():
-        # A simple hack is to just stop it to restart with the right mode if needed
-        # We can store the current mode on the webcam_stream
-        if getattr(webcam_stream, "disable_standing", False) != disable_standing:
-            shutdown_camera_stream(join_timeout=3.0)
+        # If stream is running, restart only if the requested mode changed.
+        if _bg_thread is not None and _bg_thread.is_alive():
+            if getattr(webcam_stream, "disable_standing", False) != disable_standing:
+                shutdown_camera_stream(join_timeout=3.0)
 
-    # Start the native loop entirely headless in a background thread if it isn't running
-    if _bg_thread is None or not _bg_thread.is_alive():
-        if webcam_stream.capture is not None:
-            webcam_stream.capture.release()
-            webcam_stream.capture = None
-        
-        webcam_stream.stop_requested = False    
-        webcam_stream.disable_standing = disable_standing
-        _bg_thread = threading.Thread(
-            target=webcam_stream.start_stream, 
-            kwargs={"headless": True, "disable_standing": disable_standing}, 
-            daemon=True
-        )
-        _bg_thread.start()
+        # Start native loop only when no active background camera thread exists.
+        if _bg_thread is None or not _bg_thread.is_alive():
+            webcam_stream.stop_requested = False
+            webcam_stream.disable_standing = disable_standing
+            webcam_stream.last_error = None
+            _bg_thread = threading.Thread(
+                target=webcam_stream.start_stream,
+                kwargs={"headless": True, "disable_standing": disable_standing},
+                daemon=True,
+            )
+            _bg_thread.start()
+
+            # Small startup grace period: if camera fails immediately, return error instead of empty stream.
+            for _ in range(20):
+                if webcam_stream.latest_frame is not None:
+                    break
+                if webcam_stream.last_error:
+                    return JSONResponse(
+                        status_code=500,
+                        content={
+                            "message": f"Camera start failed: {webcam_stream.last_error}",
+                            "is_streaming": False,
+                        },
+                    )
+                await asyncio.sleep(0.05)
 
     async def frame_generator():
         global webcam_stream
@@ -82,6 +94,8 @@ async def start_stream(
         max_det = max(1, int(clothing_max_det))
         try:
             while webcam_stream and not webcam_stream.stop_requested:
+                if webcam_stream.last_error:
+                    break
                 frame = webcam_stream.latest_frame
                 
                 # Only encode and yield if it's a new frame!
@@ -126,8 +140,9 @@ async def start_stream(
 @router.post("/stop")
 async def stop_stream():
     global webcam_stream, _bg_thread
-    if webcam_stream is None or webcam_stream.stop_requested:
-        return JSONResponse(status_code=400, content={"message": "Stream is not running", "is_streaming": False})
+    with _stream_lock:
+        if webcam_stream is None or webcam_stream.stop_requested:
+            return JSONResponse(status_code=400, content={"message": "Stream is not running", "is_streaming": False})
 
     shutdown_camera_stream(join_timeout=3.0)
     return {"message": "Stream stopped successfully", "is_streaming": False}
@@ -135,16 +150,19 @@ async def stop_stream():
 @router.get("/status")
 async def stream_status():
     global webcam_stream
-    is_streaming = webcam_stream is not None and not webcam_stream.stop_requested
-    return {"is_streaming": is_streaming}
+    with _stream_lock:
+        is_streaming = webcam_stream is not None and not webcam_stream.stop_requested
+        last_error = webcam_stream.last_error if webcam_stream is not None else None
+    return {"is_streaming": is_streaming, "last_error": last_error}
 
 @router.get("/snapshot")
 async def snapshot():
     global webcam_stream
-    if webcam_stream is None or webcam_stream.stop_requested or webcam_stream.latest_frame is None:
-        return JSONResponse(status_code=400, content={"message": "No frame available"})
-    
-    frame = webcam_stream.latest_frame
+    with _stream_lock:
+        if webcam_stream is None or webcam_stream.stop_requested or webcam_stream.latest_frame is None:
+            return JSONResponse(status_code=400, content={"message": "No frame available"})
+        frame = webcam_stream.latest_frame.copy()
+
     ret, buffer = await asyncio.to_thread(cv2.imencode, '.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
     if not ret:
         return JSONResponse(status_code=500, content={"message": "Failed to encode image"})

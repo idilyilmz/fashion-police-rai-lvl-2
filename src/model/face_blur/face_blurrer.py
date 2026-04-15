@@ -211,6 +211,7 @@ class WebcamStream:
 	def __init__(self, camera_source: Union[int, str] = 0):
 		self.camera_source = camera_source
 		self.capture = None
+		self.capture_lock = threading.RLock()
 		self._writer = None
 		self._fps: float = 30.0
 		self._processed_frames_per_second = 50
@@ -227,6 +228,59 @@ class WebcamStream:
 		self.disable_standing = False
 		self._debug_frame_counter = 0
 		self._last_pose_overlay_detections: list[dict[str, object]] = []
+		self.last_error: str | None = None
+		self._is_streaming = False
+		self.preferred_width = 640
+		self.preferred_height = 480
+
+	def _release_capture_locked(self):
+		if self.capture is not None:
+			try:
+				self.capture.release()
+			except Exception:
+				pass
+			self.capture = None
+
+	def _open_capture_locked(self, width: int | None = None, height: int | None = None):
+		# Ensure no stale handle survives before opening a new one.
+		self._release_capture_locked()
+
+		if sys.platform.startswith("linux"):
+			cap = cv2.VideoCapture(self.camera_source, cv2.CAP_V4L2)
+		else:
+			cap = cv2.VideoCapture(self.camera_source)
+
+		if not cap.isOpened():
+			cap.release()
+			raise RuntimeError(f"Unable to open camera source: {self.camera_source}")
+
+		# Request MJPG on V4L2 devices to reduce USB bandwidth and improve stability/FPS.
+		cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+
+		target_width = int(width if width is not None else self.preferred_width)
+		target_height = int(height if height is not None else self.preferred_height)
+		cap.set(cv2.CAP_PROP_FRAME_WIDTH, target_width)
+		cap.set(cv2.CAP_PROP_FRAME_HEIGHT, target_height)
+		cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+
+		# Warm-up reads to verify device is alive and streaming.
+		ok = False
+		for _ in range(8):
+			ret, _ = cap.read()
+			if ret:
+				ok = True
+				break
+			time.sleep(0.03)
+
+		if not ok:
+			cap.release()
+			raise RuntimeError(
+				"Camera opened but failed to read frames (possible USB/V4L2 instability)."
+			)
+
+		self.capture = cap
+		fps = self.capture.get(cv2.CAP_PROP_FPS)
+		self._fps = fps if fps and fps > 0 else 30.0
 
 	def _run_evaluation_loop(self, run_output_dir):
 		start_time = time.monotonic()
@@ -400,25 +454,31 @@ class WebcamStream:
 
 	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False, disable_standing: bool = False):
 		"""Open the camera and start reading frames in a loop.""" 
+		if self._is_streaming:
+			# Prevent duplicate openings/races from multiple API start calls.
+			return
+
 		self.disable_standing = disable_standing
+		self.last_error = None
 		if disable_standing:
 			self.status_text = ""
 			self.setup_text = ""
 			self._last_pose_overlay_detections = []
 			self._debug_frame_counter = 0
 
-		self.capture = cv2.VideoCapture(self.camera_source)
-		if not self.capture.isOpened():
-			raise SystemExit("Unable to open camera source.")
-			
-		self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-		self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-			
-		fps = self.capture.get(cv2.CAP_PROP_FPS)
-		self._fps = fps if fps and fps > 0 else 30.0
+		with self.capture_lock:
+			try:
+				self._open_capture_locked(width=self.preferred_width, height=self.preferred_height)
+			except Exception as exc:
+				self.last_error = str(exc)
+				self.stop_requested = True
+				self._is_streaming = False
+				print(f"Camera start failed: {self.last_error}")
+				return
 					
 		start_time = time.monotonic()
 		self.stop_requested = False
+		self._is_streaming = True
 		
 		dataset_creation_runs_path = Path(__file__).resolve().parents[3] / DATASET_CREATION_RUNS_FOLDER
 		dataset_creation_runs_path.mkdir(parents=True, exist_ok=True)
@@ -437,9 +497,14 @@ class WebcamStream:
 					break
 				
 				# Continually read frames from the buffer so it doesn't get stale
-				ret, frame = self.capture.read()
+				with self.capture_lock:
+					if self.capture is None:
+						self.last_error = "Camera capture handle was released unexpectedly."
+						break
+					ret, frame = self.capture.read()
 				if not ret:
-					print("Failed to grab frame.")
+					self.last_error = "Failed to grab frame from camera."
+					print(self.last_error)
 					break
 
 				# Pass the raw frame down to the evaluation thread
@@ -498,21 +563,24 @@ class WebcamStream:
 
 		except KeyboardInterrupt:
 			print("Stopping (KeyboardInterrupt).")
+		except Exception as exc:
+			self.last_error = str(exc)
+			print(f"Camera stream error: {self.last_error}")
 		finally:
 			self.stop()
 
 	def stop(self):
 		"""Release the VideoWriter and camera capture to free resources."""
 		self.stop_requested = True
+		self._is_streaming = False
 		self.current_frame_for_eval = None
 		if self.eval_thread and self.eval_thread.is_alive() and threading.current_thread() is not self.eval_thread:
 			self.eval_thread.join(timeout=2.0)
 		self.eval_thread = None
 		if self._writer:
 			self._writer.release()
-		if self.capture:
-			self.capture.release()
-			self.capture = None
+		with self.capture_lock:
+			self._release_capture_locked()
 		try:
 			cv2.destroyAllWindows()
 		except Exception:
