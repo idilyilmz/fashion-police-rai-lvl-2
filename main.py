@@ -13,6 +13,7 @@ if sys.platform == "win32":
 from src.model.segmentation.predictor import load_model
 from src.backend.api.predict import router as predict_router
 from src.backend.api.camera_stream import router as camera_router
+from src.backend.api.work_direction import router as work_direction_router
 from src.backend.api.camera_stream import shutdown_camera_stream
 from src.model.watch import DEFAULT_WATCH_INPUT_DIR, start_watch_in_background
 
@@ -47,6 +48,7 @@ def health():
 
 app.include_router(predict_router)
 app.include_router(camera_router)
+app.include_router(work_direction_router)
 app.mount("/", StaticFiles(directory="src/frontend", html=True), name="frontend")
 
 if __name__ == "__main__":
