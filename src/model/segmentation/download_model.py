@@ -4,7 +4,7 @@ from huggingface_hub import hf_hub_download
 
 
 REPO_ID = "blokidde/firstmodel"
-FILENAME = "best_model_20260316_183413.pth"
+FILENAME = "segmentation_model/yolo26l-seg/run 1 14 april/weights/best.pt"
 
 LOCAL_DIR = Path("checkpoints/segmentation_model")
 LOCAL_DIR.mkdir(parents=True, exist_ok=True)

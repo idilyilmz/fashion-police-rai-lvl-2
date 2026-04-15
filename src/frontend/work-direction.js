@@ -11,7 +11,37 @@ const predictionCard = document.getElementById("predictionCard");
 
 const BASE_URL = window.location.origin;
 const DIRECTIONS = ["Finance", "Corporate", "Research", "Startup", "Creative"];
+const DEFAULT_LOADING_TEXT = "Running segmentation and style scoring, please wait...";
+const AUTO_WAITING_TEXT = "Auto mode: raise both hands next to your head to capture.";
+const AUTO_CAPTURED_TEXT = "Pose detected. Picture captured.";
 let lastPrediction = null;
+let autoCaptureInterval = null;
+let isPredictionRunning = false;
+let lastAutoCaptureAt = 0;
+const AUTO_CAPTURE_INTERVAL_MS = 900;
+const AUTO_CAPTURE_COOLDOWN_MS = 7000;
+
+function setSnapshotState(state) {
+    snapshotBtn.classList.remove("pose-waiting", "pose-capturing");
+    if (state === "waiting") {
+        snapshotBtn.classList.add("pose-waiting");
+    }
+    if (state === "capturing") {
+        snapshotBtn.classList.add("pose-capturing");
+    }
+}
+
+function setAutoFeedback(message, state) {
+    loadingDiv.textContent = message;
+    loadingDiv.style.display = "block";
+    setSnapshotState(state);
+}
+
+function clearAutoFeedback() {
+    loadingDiv.textContent = DEFAULT_LOADING_TEXT;
+    loadingDiv.style.display = "none";
+    setSnapshotState("idle");
+}
 
 function formatPercent(value) {
     return `${(Number(value) * 100).toFixed(1)}%`;
@@ -45,33 +75,56 @@ function renderDetectedItems(data) {
     container.innerHTML = `<p class="detected-items-title">Detected items</p><div class="item-chip-wrap">${chips}</div>`;
 }
 
-async function runPrediction() {
-    snapshotBtn.disabled = true;
-    loadingDiv.style.display = "block";
-    resultsDiv.style.display = "none";
-    predictionCard.style.display = "none";
-    errorDiv.style.display = "none";
+function applyPredictionData(data) {
+    lastPrediction = data;
+
+    if (data.captured_image) {
+        document.getElementById("originalImage").src = `data:image/png;base64,${data.captured_image}`;
+    }
+
+    const annotatedSrc = `data:image/png;base64,${data.annotated_image}`;
+    document.getElementById("annotatedImage").src = annotatedSrc;
+    document.getElementById("downloadAnnotated").href = annotatedSrc;
+
+    document.getElementById("styleNote").textContent =
+        data.note || "Style-based estimate based on segmented clothing features";
+    document.getElementById("explanation").textContent = data.explanation || "";
+
+    renderRanking(data);
+    renderDetectedItems(data);
+    renderFeedbackButtons(data.predicted_direction);
+
+    resultsDiv.style.display = "flex";
+    predictionCard.style.display = "block";
+}
+
+async function runPrediction(
+    requireSurrenderPose = false,
+    suppressPoseMiss = false,
+    silentUi = false,
+    loadingMessage = DEFAULT_LOADING_TEXT,
+) {
+    if (isPredictionRunning) {
+        return false;
+    }
+
+    isPredictionRunning = true;
+    if (!silentUi) {
+        snapshotBtn.disabled = true;
+        setSnapshotState("capturing");
+        loadingDiv.textContent = loadingMessage;
+        loadingDiv.style.display = "block";
+        errorDiv.style.display = "none";
+    }
 
     try {
-        const snapshotResponse = await fetch(`${BASE_URL}/camera/snapshot`);
-        if (!snapshotResponse.ok) {
-            throw new Error(`Failed to take picture. Server responded with ${snapshotResponse.status}. Is stream online?`);
-        }
-
-        const blob = await snapshotResponse.blob();
-        if (blob.size === 0) {
-            throw new Error("Failed to capture specific frame");
-        }
-
-        document.getElementById("originalImage").src = URL.createObjectURL(blob);
-
-        const formData = new FormData();
-        formData.append("file", blob, "snapshot.jpg");
-
-        const response = await fetch("/work-direction/predict", {
+        const response = await fetch(`/work-direction/predict-camera?require_surrender_pose=${requireSurrenderPose}`, {
             method: "POST",
-            body: formData,
         });
+
+        if (suppressPoseMiss && response.status === 422) {
+            return false;
+        }
 
         if (!response.ok) {
             let errorMessage = "Work direction prediction failed.";
@@ -85,29 +138,83 @@ async function runPrediction() {
         }
 
         const data = await response.json();
-        lastPrediction = data;
-        const annotatedSrc = `data:image/png;base64,${data.annotated_image}`;
+        if (data.waiting_for_pose) {
+            return false;
+        }
 
-        document.getElementById("annotatedImage").src = annotatedSrc;
-        document.getElementById("downloadAnnotated").href = annotatedSrc;
-
-        document.getElementById("styleNote").textContent =
-            data.note || "Style-based estimate based on segmented clothing features";
-        document.getElementById("explanation").textContent = data.explanation || "";
-
-        renderRanking(data);
-        renderDetectedItems(data);
-        renderFeedbackButtons(data.predicted_direction);
-
-        resultsDiv.style.display = "flex";
-        predictionCard.style.display = "block";
+        applyPredictionData(data);
+        return true;
     } catch (err) {
-        errorDiv.textContent = `Error: ${err.message}`;
-        errorDiv.style.display = "block";
+        if (!silentUi) {
+            errorDiv.textContent = `Error: ${err.message}`;
+            errorDiv.style.display = "block";
+        }
+        return false;
     } finally {
-        loadingDiv.style.display = "none";
-        snapshotBtn.disabled = false;
+        if (!silentUi) {
+            loadingDiv.style.display = "none";
+            loadingDiv.textContent = DEFAULT_LOADING_TEXT;
+            snapshotBtn.disabled = false;
+            setSnapshotState("idle");
+            if (autoCaptureInterval) {
+                setAutoFeedback(AUTO_WAITING_TEXT, "waiting");
+            }
+        }
+        isPredictionRunning = false;
     }
+}
+
+async function isSurrenderPoseReady() {
+    const response = await fetch("/work-direction/pose-status");
+    if (!response.ok) {
+        return false;
+    }
+
+    const data = await response.json();
+    return Boolean(data.has_surrender_pose);
+}
+
+async function tryAutoCapture() {
+    if (isPredictionRunning) {
+        return;
+    }
+
+    if (Date.now() - lastAutoCaptureAt < AUTO_CAPTURE_COOLDOWN_MS) {
+        return;
+    }
+
+    try {
+        const poseReady = await isSurrenderPoseReady();
+        if (!poseReady) {
+            setAutoFeedback(AUTO_WAITING_TEXT, "waiting");
+            return;
+        }
+
+        const captured = await runPrediction(true, true, false, AUTO_CAPTURED_TEXT);
+        if (captured) {
+            lastAutoCaptureAt = Date.now();
+        }
+    } catch {
+        // Keep loop resilient; a temporary check failure should not break auto mode.
+        setAutoFeedback(AUTO_WAITING_TEXT, "waiting");
+    }
+}
+
+function startAutoCaptureLoop() {
+    stopAutoCaptureLoop();
+    snapshotBtn.disabled = false;
+    setAutoFeedback(AUTO_WAITING_TEXT, "waiting");
+    autoCaptureInterval = setInterval(() => {
+        void tryAutoCapture();
+    }, AUTO_CAPTURE_INTERVAL_MS);
+}
+
+function stopAutoCaptureLoop() {
+    if (autoCaptureInterval) {
+        clearInterval(autoCaptureInterval);
+        autoCaptureInterval = null;
+    }
+    clearAutoFeedback();
 }
 
 function renderFeedbackButtons(predictedDirection) {
@@ -221,6 +328,8 @@ function updateUI(isStreaming) {
         if (!cameraFeed.src || !cameraFeed.src.includes("/camera/start?disable_standing=true")) {
             cameraFeed.src = `${BASE_URL}/camera/start?disable_standing=true&_t=${Date.now()}`;
         }
+
+        startAutoCaptureLoop();
     } else {
         statusText.textContent = "Offline";
         statusText.className = "status-offline";
@@ -231,6 +340,8 @@ function updateUI(isStreaming) {
         feedPlaceholder.style.display = "flex";
         cameraFeed.style.display = "none";
         cameraFeed.src = "";
+
+        stopAutoCaptureLoop();
     }
 }
 
@@ -244,6 +355,10 @@ function showError(message) {
 
 startBtn.addEventListener("click", startStream);
 stopBtn.addEventListener("click", stopStream);
-snapshotBtn.addEventListener("click", runPrediction);
-cameraFeed.addEventListener("click", runPrediction);
+snapshotBtn.addEventListener("click", () => {
+    void runPrediction(false, false, false);
+});
+cameraFeed.addEventListener("click", () => {
+    void runPrediction(false, false, false);
+});
 document.addEventListener("DOMContentLoaded", checkStatus);

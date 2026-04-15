@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,11 @@ import numpy as np
 import yaml
 from PIL import Image
 from ultralytics import YOLO
+
+try:
+    import mediapipe as mp
+except ImportError:  # pragma: no cover - optional runtime dependency
+    mp = None
 
 DEEPFASHION2_CLASS_NAMES = {
     1: "short_sleeved_shirt",
@@ -119,6 +125,12 @@ ACCESSORY_IDS = {6, 13}
 _MODEL: YOLO | None = None
 _RUNTIME: dict[str, Any] | None = None
 
+NOSE_IDX = 0
+LEFT_SHOULDER_IDX = 11
+RIGHT_SHOULDER_IDX = 12
+LEFT_WRIST_IDX = 15
+RIGHT_WRIST_IDX = 16
+
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, float(value)))
@@ -190,10 +202,120 @@ def _get_model() -> YOLO:
     return _MODEL
 
 
+@lru_cache(maxsize=1)
+def _get_mediapipe_pose_estimator():
+    if mp is None:
+        raise ImportError(
+            "Pose detection requires mediapipe. Install it with: pip install mediapipe"
+        )
+
+    return mp.solutions.pose.Pose(
+        static_image_mode=True,
+        model_complexity=1,
+        min_detection_confidence=0.45,
+        min_tracking_confidence=0.45,
+    )
+
+
 def _image_to_base64(pil_image: Image.Image) -> str:
     buffer = io.BytesIO()
     pil_image.save(buffer, format="PNG")
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
+
+
+def check_pose_from_bytes(
+    image_bytes: bytes,
+    conf: float = 0.25,
+    imgsz: int = 640,
+) -> dict[str, Any]:
+    _ = (conf, imgsz)
+
+    pose_estimator = _get_mediapipe_pose_estimator()
+
+    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    rgb_image = np.array(image)
+
+    result = pose_estimator.process(rgb_image)
+    if result is None or result.pose_landmarks is None:
+        return {
+            "has_pose": False,
+            "person_count": 0,
+            "max_confidence": 0.0,
+        }
+
+    landmarks = result.pose_landmarks.landmark
+    max_confidence = max(float(getattr(lm, "visibility", 0.0)) for lm in landmarks)
+
+    return {
+        "has_pose": True,
+        "person_count": 1,
+        "max_confidence": max_confidence,
+    }
+
+
+def check_surrender_pose_from_bytes(
+    image_bytes: bytes,
+    conf: float = 0.25,
+    imgsz: int = 640,
+    keypoint_confidence: float = 0.30,
+) -> dict[str, Any]:
+    _ = (conf, imgsz)
+
+    pose_estimator = _get_mediapipe_pose_estimator()
+
+    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    rgb_image = np.array(image)
+
+    result = pose_estimator.process(rgb_image)
+    if result is None or result.pose_landmarks is None:
+        return {
+            "has_pose": False,
+            "has_surrender_pose": False,
+            "person_count": 0,
+            "max_confidence": 0.0,
+        }
+
+    landmarks = result.pose_landmarks.landmark
+
+    def valid(idx: int) -> bool:
+        if idx >= len(landmarks):
+            return False
+        visibility = float(getattr(landmarks[idx], "visibility", 0.0))
+        return visibility >= float(keypoint_confidence)
+
+    required = [LEFT_SHOULDER_IDX, RIGHT_SHOULDER_IDX, LEFT_WRIST_IDX, RIGHT_WRIST_IDX, NOSE_IDX]
+    if not all(valid(idx) for idx in required):
+        return {
+            "has_pose": True,
+            "has_surrender_pose": False,
+            "person_count": 1,
+            "max_confidence": max(float(getattr(lm, "visibility", 0.0)) for lm in landmarks),
+        }
+
+    left_shoulder = landmarks[LEFT_SHOULDER_IDX]
+    right_shoulder = landmarks[RIGHT_SHOULDER_IDX]
+    left_wrist = landmarks[LEFT_WRIST_IDX]
+    right_wrist = landmarks[RIGHT_WRIST_IDX]
+    head = landmarks[NOSE_IDX]
+
+    shoulder_width = abs(float(right_shoulder.x) - float(left_shoulder.x))
+    shoulder_width = max(0.08, shoulder_width)
+
+    left_hand_up = float(left_wrist.y) <= float(left_shoulder.y) + 0.04
+    right_hand_up = float(right_wrist.y) <= float(right_shoulder.y) + 0.04
+
+    left_near_head = abs(float(left_wrist.x) - float(head.x)) <= 1.3 * shoulder_width
+    right_near_head = abs(float(right_wrist.x) - float(head.x)) <= 1.3 * shoulder_width
+
+    has_surrender_pose = bool(left_hand_up and right_hand_up and left_near_head and right_near_head)
+    max_confidence = max(float(getattr(lm, "visibility", 0.0)) for lm in landmarks)
+
+    return {
+        "has_pose": True,
+        "has_surrender_pose": has_surrender_pose,
+        "person_count": 1,
+        "max_confidence": max_confidence,
+    }
 
 
 def detect_clothing_items_live(
