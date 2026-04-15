@@ -6,7 +6,7 @@ import webbrowser
 
 def main():
     # Path to the Fashion-Police directory
-    target_dir = os.path.expanduser("~/Documents/Fashion_Police")
+    target_dir = os.path.expanduser("~/Documents/studio-rai-group-project-HX1R")
     
     # Change to the target directory
     try:
