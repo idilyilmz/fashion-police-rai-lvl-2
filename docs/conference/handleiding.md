@@ -7,7 +7,7 @@ Zorg dat je goed en volledig zichtbaar bent op de camera.
 ## Stap 2: Maak een foto
 
 Gebruik de touchscreen of houd je handen omhoog om een foto te maken.
-![take_button](images/button_take.png)
+![take_button](../images/button_take.png)
 
 ## Stap 3: Wacht op classificatie
 
