@@ -33,3 +33,7 @@ test_*.png
 *.mp4
 *.pth
 *.pt
+
+# local helper script (HF sync)
+/copy_to_hf_repo
+/copy_to_hf_repo.py
