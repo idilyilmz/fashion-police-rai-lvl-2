@@ -128,6 +128,11 @@ DIRECTION_PRIORS = {
     "Creative": 1.04,
 }
 
+# Global balancing controls for direction probabilities.
+# Higher temperature flattens peaks; uniform blend reduces overconfident collapse.
+DIRECTION_SCORE_TEMPERATURE = 1.55
+DIRECTION_UNIFORM_BLEND = 0.28
+
 DEFAULT_CLASS_GROUPS_BY_TAXONOMY: dict[str, dict[str, set[int]]] = {
     "deepfashion2": {
         "long_sleeve_upper": {2, 4, 11},
@@ -799,16 +804,25 @@ def _score_directions(style_scores: dict[str, float]) -> tuple[list[dict[str, fl
         raw_scores.append((direction, raw_score))
 
     raw_scores.sort(key=lambda item: item[1], reverse=True)
-    total_raw = sum(score for _, score in raw_scores)
-    total_raw = max(total_raw, 1e-6)
+    stabilized_scores = [max(score, 1e-6) for _, score in raw_scores]
+    temperature = max(float(DIRECTION_SCORE_TEMPERATURE), 1e-6)
+    power = 1.0 / temperature
+    softened = [score ** power for score in stabilized_scores]
+
+    total_soft = max(sum(softened), 1e-6)
+    soft_probs = [value / total_soft for value in softened]
+
+    uniform = 1.0 / max(1, len(raw_scores))
+    blend = _clamp(float(DIRECTION_UNIFORM_BLEND))
+    balanced_probs = [((1.0 - blend) * p) + (blend * uniform) for p in soft_probs]
 
     ranked = [
         {
             "direction": direction,
-            "score": float(score / total_raw),
+            "score": float(prob),
             "raw_score": float(score),
         }
-        for direction, score in raw_scores
+        for (direction, score), prob in zip(raw_scores, balanced_probs)
     ]
 
     top_score = raw_scores[0][1]
