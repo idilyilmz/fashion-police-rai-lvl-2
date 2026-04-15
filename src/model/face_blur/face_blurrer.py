@@ -245,42 +245,73 @@ class WebcamStream:
 		# Ensure no stale handle survives before opening a new one.
 		self._release_capture_locked()
 
-		if sys.platform.startswith("linux"):
-			cap = cv2.VideoCapture(self.camera_source, cv2.CAP_V4L2)
-		else:
-			cap = cv2.VideoCapture(self.camera_source)
+		preferred_w = int(width if width is not None else self.preferred_width)
+		preferred_h = int(height if height is not None else self.preferred_height)
+		# Stable fallback set for USB cams on Raspberry Pi.
+		resolution_attempts: list[tuple[int, int]] = [(preferred_w, preferred_h)]
+		if (preferred_w, preferred_h) != (640, 480):
+			resolution_attempts.append((640, 480))
+		if (preferred_w, preferred_h) != (1280, 720):
+			resolution_attempts.append((1280, 720))
 
-		if not cap.isOpened():
+		last_error: str | None = None
+		for attempt_idx, (target_width, target_height) in enumerate(resolution_attempts, start=1):
+			if sys.platform.startswith("linux"):
+				cap = cv2.VideoCapture(self.camera_source, cv2.CAP_V4L2)
+			else:
+				cap = cv2.VideoCapture(self.camera_source)
+
+			if not cap.isOpened():
+				cap.release()
+				last_error = f"Unable to open camera source: {self.camera_source}"
+				time.sleep(0.08)
+				continue
+
+			# Request MJPG (avoid heavy YUYV bandwidth on USB/V4L2).
+			cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+			cap.set(cv2.CAP_PROP_FRAME_WIDTH, target_width)
+			cap.set(cv2.CAP_PROP_FRAME_HEIGHT, target_height)
+			cap.set(cv2.CAP_PROP_FPS, 30)
+
+			# CAP_PROP_BUFFERSIZE is unreliable on some V4L2 drivers; keep best-effort only.
+			try:
+				cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+			except Exception:
+				pass
+
+			ok = False
+			for _ in range(14):
+				ret, _ = cap.read()
+				if ret:
+					ok = True
+					break
+				time.sleep(0.04)
+
+			if ok:
+				self.capture = cap
+				fps = self.capture.get(cv2.CAP_PROP_FPS)
+				self._fps = fps if fps and fps > 0 else 30.0
+				self.preferred_width = target_width
+				self.preferred_height = target_height
+				return
+
 			cap.release()
-			raise RuntimeError(f"Unable to open camera source: {self.camera_source}")
-
-		# Request MJPG on V4L2 devices to reduce USB bandwidth and improve stability/FPS.
-		cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-
-		target_width = int(width if width is not None else self.preferred_width)
-		target_height = int(height if height is not None else self.preferred_height)
-		cap.set(cv2.CAP_PROP_FRAME_WIDTH, target_width)
-		cap.set(cv2.CAP_PROP_FRAME_HEIGHT, target_height)
-		cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-
-		# Warm-up reads to verify device is alive and streaming.
-		ok = False
-		for _ in range(8):
-			ret, _ = cap.read()
-			if ret:
-				ok = True
-				break
-			time.sleep(0.03)
-
-		if not ok:
-			cap.release()
-			raise RuntimeError(
-				"Camera opened but failed to read frames (possible USB/V4L2 instability)."
+			last_error = (
+				"Camera opened but failed to read frames "
+				f"(attempt {attempt_idx} {target_width}x{target_height}, possible USB/V4L2 instability)."
 			)
+			time.sleep(0.10)
 
-		self.capture = cap
-		fps = self.capture.get(cv2.CAP_PROP_FPS)
-		self._fps = fps if fps and fps > 0 else 30.0
+		raise RuntimeError(last_error or "Failed to initialize camera capture.")
+
+	def _recover_capture_after_read_failure_locked(self) -> bool:
+		"""Try a lightweight capture reopen after transient V4L2 read failures."""
+
+		try:
+			self._open_capture_locked(width=self.preferred_width, height=self.preferred_height)
+			return True
+		except Exception:
+			return False
 
 	def _run_evaluation_loop(self, run_output_dir):
 		start_time = time.monotonic()
@@ -503,9 +534,13 @@ class WebcamStream:
 						break
 					ret, frame = self.capture.read()
 				if not ret:
-					self.last_error = "Failed to grab frame from camera."
-					print(self.last_error)
-					break
+					# Retry once by reopening the capture. This handles transient V4L2 driver drops.
+					print("Failed to grab frame from camera; attempting capture recovery...")
+					if not self._recover_capture_after_read_failure_locked():
+						self.last_error = "Failed to grab frame from camera after recovery attempt."
+						print(self.last_error)
+						break
+					continue
 
 				# Pass the raw frame down to the evaluation thread
 				self.current_frame_for_eval = frame

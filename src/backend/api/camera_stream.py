@@ -76,7 +76,7 @@ async def start_stream(
                     break
                 if webcam_stream.last_error:
                     return JSONResponse(
-                        status_code=500,
+                        status_code=503,
                         content={
                             "message": f"Camera start failed: {webcam_stream.last_error}",
                             "is_streaming": False,
