@@ -321,9 +321,10 @@ def detect_people_with_yolo(
     """
 
     model = _get_yolo_model(model_name)
-    if use_tracking:
-        try:
-            predictions = model.track(
+
+    def _run_predictions(enable_tracking: bool):
+        if enable_tracking:
+            return model.track(
                 source=frame,
                 conf=confidence,
                 classes=[0],  # COCO class 0 = person
@@ -332,19 +333,7 @@ def detect_people_with_yolo(
                 persist=True,
                 tracker=tracker_config,
             )
-        except Exception:
-            # Some ultralytics versions can raise runtime tracker errors
-            # (for example missing PosePredictor.trackers). Fall back to
-            # plain detection so dataset capture continues without crashing.
-            predictions = model.predict(
-                source=frame,
-                conf=confidence,
-                classes=[0],  # COCO class 0 = person
-                device=device,
-                verbose=False,
-            )
-    else:
-        predictions = model.predict(
+        return model.predict(
             source=frame,
             conf=confidence,
             classes=[0],  # COCO class 0 = person
@@ -352,41 +341,54 @@ def detect_people_with_yolo(
             verbose=False,
         )
 
-    if not predictions:
-        return []
+    def _to_detections(predictions) -> list[dict[str, Any]]:
+        if not predictions:
+            return []
 
-    result = predictions[0]
-    if result.boxes is None or result.boxes.xyxy is None:
-        return []
+        result = predictions[0]
+        if result.boxes is None or result.boxes.xyxy is None:
+            return []
 
-    xyxy = result.boxes.xyxy.detach().cpu().numpy().astype(int)
-    tracking_ids = None
-    if getattr(result.boxes, "id", None) is not None:
-        tracking_ids = result.boxes.id.detach().cpu().numpy().astype(int)
+        xyxy = result.boxes.xyxy.detach().cpu().numpy().astype(int)
+        tracking_ids = None
+        if getattr(result.boxes, "id", None) is not None:
+            tracking_ids = result.boxes.id.detach().cpu().numpy().astype(int)
 
-    keypoints_xy = None
-    keypoints_conf = None
-    if include_keypoints and getattr(result, "keypoints", None) is not None:
-        if getattr(result.keypoints, "xy", None) is not None:
-            keypoints_xy = result.keypoints.xy.detach().cpu().numpy()
-        if getattr(result.keypoints, "conf", None) is not None:
-            keypoints_conf = result.keypoints.conf.detach().cpu().numpy()
+        keypoints_xy = None
+        keypoints_conf = None
+        if include_keypoints and getattr(result, "keypoints", None) is not None:
+            if getattr(result.keypoints, "xy", None) is not None:
+                keypoints_xy = result.keypoints.xy.detach().cpu().numpy()
+            if getattr(result.keypoints, "conf", None) is not None:
+                keypoints_conf = result.keypoints.conf.detach().cpu().numpy()
 
-    detections: list[dict[str, Any]] = []
-    for idx, (x1, y1, x2, y2) in enumerate(xyxy):
-        tracking_id = int(tracking_ids[idx]) if tracking_ids is not None else None
-        detection: dict[str, Any] = {
-            "bbox": (int(x1), int(y1), int(x2), int(y2)),
-            "tracking_id": tracking_id,
-        }
-        if include_keypoints and keypoints_xy is not None and idx < len(keypoints_xy):
-            detection["keypoints_xy"] = keypoints_xy[idx]
-            if keypoints_conf is not None and idx < len(keypoints_conf):
-                detection["keypoints_conf"] = keypoints_conf[idx]
+        detections: list[dict[str, Any]] = []
+        for idx, (x1, y1, x2, y2) in enumerate(xyxy):
+            tracking_id = int(tracking_ids[idx]) if tracking_ids is not None else None
+            detection: dict[str, Any] = {
+                "bbox": (int(x1), int(y1), int(x2), int(y2)),
+                "tracking_id": tracking_id,
+            }
+            if include_keypoints and keypoints_xy is not None and idx < len(keypoints_xy):
+                detection["keypoints_xy"] = keypoints_xy[idx]
+                if keypoints_conf is not None and idx < len(keypoints_conf):
+                    detection["keypoints_conf"] = keypoints_conf[idx]
+            detections.append(detection)
+        return detections
 
-        detections.append(detection)
-
-    return detections
+    try:
+        predictions = _run_predictions(enable_tracking=use_tracking)
+        return _to_detections(predictions)
+    except Exception:
+        if not use_tracking:
+            return []
+        # Some ultralytics builds can fail in tracking mode (for example
+        # PosePredictor missing tracker internals). Retry once with plain predict.
+        try:
+            predictions = _run_predictions(enable_tracking=False)
+            return _to_detections(predictions)
+        except Exception:
+            return []
 
 
 def extract_person_samples(
