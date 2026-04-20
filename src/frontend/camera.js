@@ -7,6 +7,7 @@ const cameraFeed = document.getElementById('cameraFeed');
 
 // Use current origin, useful if hosted
 const BASE_URL = window.location.origin;
+const CAMERA_SOURCE = new URLSearchParams(window.location.search).get('camera_source') || '0';
 
 async function checkStatus() {
     try {
@@ -57,8 +58,8 @@ function updateUI(isStreaming) {
         cameraFeed.style.display = 'block';
         
         // Dataset Creation flow: set stream source only once to avoid reconnect loops that hurt tracking stability.
-        if (!cameraFeed.src || !cameraFeed.src.includes('/camera/start?dataset_mode=true')) {
-            cameraFeed.src = `${BASE_URL}/camera/start?dataset_mode=true&_t=${Date.now()}`;
+        if (!cameraFeed.src || !cameraFeed.src.includes(`/camera/start?dataset_mode=true&camera_source=${encodeURIComponent(CAMERA_SOURCE)}`)) {
+            cameraFeed.src = `${BASE_URL}/camera/start?dataset_mode=true&camera_source=${encodeURIComponent(CAMERA_SOURCE)}&_t=${Date.now()}`;
         }
     } else {
         statusText.textContent = "Offline";
