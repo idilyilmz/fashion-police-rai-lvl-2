@@ -21,9 +21,9 @@ Welke interface methode werkt het beste voor het maken van een foto voor het cla
 ### Deelvragen
 
 1. Welke interface methode zijn bruikbaar voor de applicatie? (Case Study/Literatuuronderzoek)
-2. Wordt gesture control goed gebruikt door gebruikers? (Observaties)
-3. Wordt touch screen control goed gebruikt door gebruikers? (Observaties)
-4. Worden fysieke knoppen goed gebruikt door gebruikers? (Observaties)
+2. Is gesture control een goede manier van interacteren met het systeem? (Observaties)
+3. Is touch screen een goede manier van interacteren met het systeem? (Observaties)
+4. Zijn fysieke knoppen een goede manier van interacteren met het systeem? (Observaties)
 5. Welke methode werk het beste voor de applicatie? (Observaties)
 
 ## Welke interface methode zijn bruikbaar voor de applicatie?
