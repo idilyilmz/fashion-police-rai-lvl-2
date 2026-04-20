@@ -390,6 +390,17 @@ class WebcamStream:
 		for attempt_idx, (target_width, target_height) in enumerate(resolution_attempts, start=1):
 			if sys.platform.startswith("linux"):
 				cap = cv2.VideoCapture(self.camera_source, cv2.CAP_V4L2)
+			elif sys.platform == "win32":
+				cap = None
+				# On Windows, external USB cameras are often more stable/accessible via DirectShow.
+				for backend in (cv2.CAP_DSHOW, cv2.CAP_MSMF):
+					candidate = cv2.VideoCapture(self.camera_source, backend)
+					if candidate.isOpened():
+						cap = candidate
+						break
+					candidate.release()
+				if cap is None:
+					cap = cv2.VideoCapture(self.camera_source)
 			else:
 				cap = cv2.VideoCapture(self.camera_source)
 
