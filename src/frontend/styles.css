@@ -339,6 +339,82 @@ input[type="file"] {
     display: block;
 }
 
+body.classification-fullscreen {
+    padding: 0;
+    min-height: 100vh;
+}
+
+.fullscreen-camera-stage {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    background: #000;
+    overflow: hidden;
+}
+
+body.classification-fullscreen .camera-feed-container {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+}
+
+.camera-controls-overlay {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(1100px, calc(100% - 24px));
+    z-index: 2;
+}
+
+.camera-controls-top {
+    top: 16px;
+}
+
+.camera-controls-bottom {
+    bottom: 16px;
+}
+
+body.classification-fullscreen .camera-controls {
+    margin-bottom: 0;
+    background: rgba(10, 13, 22, 0.66);
+    border: 1px solid rgba(55, 77, 118, 0.65);
+    border-radius: 14px;
+    padding: 12px;
+    backdrop-filter: blur(7px);
+}
+
+body.classification-fullscreen .capture-controls {
+    margin-top: 0 !important;
+}
+
+.camera-message {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(680px, calc(100% - 24px));
+    z-index: 3;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(84, 103, 143, 0.6);
+    background: rgba(11, 15, 25, 0.86);
+}
+
+.camera-message.error {
+    bottom: 16px;
+}
+
+.camera-message.loading {
+    bottom: 72px;
+}
+
+.classification-results-area {
+    padding: 26px 20px 36px;
+}
+
 .work-direction-card {
     max-width: 720px;
     margin: 24px auto 0;
@@ -457,5 +533,44 @@ input[type="file"] {
 
     .result-card {
         max-width: 100%;
+    }
+
+    body.classification-fullscreen .camera-header-overlay {
+        top: 10px;
+        width: calc(100% - 16px);
+    }
+
+    body.classification-fullscreen .camera-header-overlay .subtitle {
+        display: none;
+    }
+
+    body.classification-fullscreen .camera-controls-overlay {
+        width: calc(100% - 12px);
+    }
+
+    body.classification-fullscreen .camera-controls-top {
+        top: 10px;
+    }
+
+    body.classification-fullscreen .camera-controls-bottom {
+        bottom: 10px;
+    }
+
+    body.classification-fullscreen .camera-controls {
+        gap: 8px;
+        padding: 10px;
+    }
+
+    body.classification-fullscreen .upload-button {
+        padding: 10px 14px;
+        font-size: 0.92rem;
+    }
+
+    .camera-message.error {
+        bottom: 10px;
+    }
+
+    .camera-message.loading {
+        bottom: 64px;
     }
 }
