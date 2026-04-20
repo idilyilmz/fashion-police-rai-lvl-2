@@ -11,6 +11,11 @@ const resultsDiv = document.getElementById('results');
 // Use current origin, useful if hosted
 const BASE_URL = window.location.origin;
 
+// interval variable
+let segmentationInterval = null
+
+let isSegmenting = false
+
 async function checkStatus() {
     try {
         const response = await fetch(`${BASE_URL}/camera/status`);
@@ -64,6 +69,12 @@ function updateUI(isStreaming) {
         if (!cameraFeed.src || !cameraFeed.src.includes('/camera/start?disable_standing=true')) {
             cameraFeed.src = `${BASE_URL}/camera/start?disable_standing=true&_t=${Date.now()}`;
         }
+
+        // Start periodic segmentation if not already started
+        if (!segmentationInterval) {
+            segmentationInterval = setInterval(takePictureAndSegment, 3000); // Every 3 seconds
+        }
+
     } else {
         statusText.textContent = "Offline";
         statusText.className = "status-offline";
@@ -74,6 +85,14 @@ function updateUI(isStreaming) {
         feedPlaceholder.style.display = 'flex';
         cameraFeed.style.display = 'none';
         cameraFeed.src = ""; // Clear source
+
+        if (segmentationInterval) {
+            clearInterval(segmentationInterval);
+            segmentationInterval = null;
+        }
+
+        document.getElementById("legend").style.display = "none";
+        resultsDiv.style.display = "none";
     }
 }
 
@@ -87,6 +106,8 @@ function showError(message) {
 
 // Segmentation flow
 async function takePictureAndSegment() {
+    if (isSegmenting) return;
+    isSegmenting = true;
     snapshotBtn.disabled = true;
     loadingDiv.style.display = "block";
     resultsDiv.style.display = "none";
@@ -139,6 +160,7 @@ async function takePictureAndSegment() {
         document.getElementById("downloadOverlay").href = overlaySrc;
 
         resultsDiv.style.display = "flex";
+        document.getElementById("error").style.display = "flex";
     } catch (err) {
         console.error(err);
         document.getElementById("error").textContent = `Error: ${err.message}`;
@@ -146,6 +168,7 @@ async function takePictureAndSegment() {
     } finally {
         loadingDiv.style.display = "none";
         snapshotBtn.disabled = false;
+        isSegmenting = false;
     }
 }
 
