@@ -342,6 +342,7 @@ input[type="file"] {
 body.classification-fullscreen {
     padding: 0;
     min-height: 100vh;
+    overflow: hidden;
 }
 
 .fullscreen-camera-stage {
@@ -467,26 +468,27 @@ body.classification-fullscreen.results-open .classification-results-area {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 20px;
+    padding: 20px 20px 96px;
     background:
         radial-gradient(circle at 20% 20%, rgba(29, 125, 255, 0.12), transparent 35%),
         radial-gradient(circle at 80% 15%, rgba(255, 44, 70, 0.12), transparent 33%),
         linear-gradient(145deg, #05070d 0%, #090c14 50%, #05060a 100%);
-    overflow: auto;
+    overflow: hidden;
 }
 
 body.classification-fullscreen.results-open .results-back-button {
     display: inline-block;
     position: fixed;
-    top: 16px;
-    right: 16px;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 22;
     padding: 10px 14px;
 }
 
 body.classification-fullscreen.results-open .results {
     width: 100%;
-    min-height: 100%;
+    min-height: 0;
     align-items: center;
 }
 
@@ -657,12 +659,11 @@ body.classification-fullscreen.results-open .legend {
     }
 
     body.classification-fullscreen.results-open .classification-results-area {
-        padding: 14px;
+        padding: 14px 14px 88px;
     }
 
     body.classification-fullscreen.results-open .results-back-button {
-        top: 10px;
-        right: 10px;
+        bottom: 10px;
     }
 
     .camera-message.error {
