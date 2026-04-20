@@ -156,5 +156,14 @@ stopBtn.addEventListener('click', stopStream);
 snapshotBtn.addEventListener('click', takePictureAndSegment);
 cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking video also take a photo!
 
+document.addEventListener('keydown', (event) => {
+    const isDeveloperShortcut = event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'd';
+
+    if (isDeveloperShortcut) {
+        event.preventDefault();
+        window.location.href = 'index.html';
+    }
+});
+
 // Check current status on load
 document.addEventListener('DOMContentLoaded', checkStatus);
