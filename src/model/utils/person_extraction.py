@@ -322,15 +322,27 @@ def detect_people_with_yolo(
 
     model = _get_yolo_model(model_name)
     if use_tracking:
-        predictions = model.track(
-            source=frame,
-            conf=confidence,
-            classes=[0],  # COCO class 0 = person
-            device=device,
-            verbose=False,
-            persist=True,
-            tracker=tracker_config,
-        )
+        try:
+            predictions = model.track(
+                source=frame,
+                conf=confidence,
+                classes=[0],  # COCO class 0 = person
+                device=device,
+                verbose=False,
+                persist=True,
+                tracker=tracker_config,
+            )
+        except Exception:
+            # Some ultralytics versions can raise runtime tracker errors
+            # (for example missing PosePredictor.trackers). Fall back to
+            # plain detection so dataset capture continues without crashing.
+            predictions = model.predict(
+                source=frame,
+                conf=confidence,
+                classes=[0],  # COCO class 0 = person
+                device=device,
+                verbose=False,
+            )
     else:
         predictions = model.predict(
             source=frame,

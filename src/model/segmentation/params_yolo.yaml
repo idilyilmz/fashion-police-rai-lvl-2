@@ -1,0 +1,57 @@
+# YOLO segmentation training config (used by src/model/segmentation/train_yolo.py)
+
+# Model options:
+# - yolo11n, yolo11s
+# - yolo26n, yolo26s
+# - full names, for example yolo11n-seg.pt or yolo26s-seg.pt
+#
+# Practical choice:
+# - fastest/lightest: yolo11n-seg.pt
+# - better quality with still reasonable speed: yolo26s-seg.pt
+# Default here follows your request to use YOLO26s segmentation.
+model_name: yolo26x-seg.pt
+
+dataset_root: dataset/segmentation
+yolo_dataset_root: dataset/segmentation/yolo
+
+split_ratios:
+  train: 0.7
+  val: 0.15
+  test: 0.15
+
+seed: 42
+force_regenerate_splits: false
+split_deviation_threshold: 0.001
+
+# Rebuild YOLO image/label folders from PNG masks.
+# Set true when masks changed or when you want a fresh conversion.
+regenerate_yolo_dataset: false
+
+# Polygon extraction settings (mask -> YOLO segments)
+min_contour_area_px: 24.0
+contour_epsilon_ratio: 0.001
+
+# Training settings
+epochs: 100
+batch_size: 16
+image_size: 512
+num_workers: 3
+
+# Memory stability settings for heavier models (for example yolo26x-seg).
+# Set low_memory_mode to false if you want to re-enable stronger augmentations.
+low_memory_mode: true
+amp: true
+cache: false
+mosaic: 0.0
+close_mosaic: 0
+
+# Leave empty to let Ultralytics auto-pick device, or set for example: 0, cpu
+device: ""
+resume: false
+
+# Output location and run naming
+# Runs are saved under checkpoints_root/<model_name_without_extension>/
+# with names like: run 1 14 april, run 2 14 april, ...
+checkpoints_root: checkpoints/segmentation_model
+auto_run_naming: true
+run_name: ""

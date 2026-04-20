@@ -97,6 +97,20 @@ input[type="file"] {
     box-shadow: var(--shadow-blue);
 }
 
+#snapshotBtn {
+    background: linear-gradient(130deg, #2555a8, #3b82f6);
+}
+
+#snapshotBtn.pose-waiting {
+    background: linear-gradient(130deg, #8a5a12, #e8a12f) !important;
+    box-shadow: 0 0 22px rgba(232, 161, 47, 0.35) !important;
+}
+
+#snapshotBtn.pose-capturing {
+    background: linear-gradient(130deg, #146a45, #2bb673) !important;
+    box-shadow: 0 0 22px rgba(43, 182, 115, 0.35) !important;
+}
+
 .upload-button:hover {
     transform: translateY(-2px);
     filter: brightness(1.08);
@@ -323,6 +337,112 @@ input[type="file"] {
     height: 100%;
     object-fit: contain;
     display: block;
+}
+
+.work-direction-card {
+    max-width: 720px;
+    margin: 24px auto 0;
+    text-align: left;
+}
+
+.style-note {
+    color: var(--text-muted);
+    margin-bottom: 14px;
+}
+
+.top-prediction {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.top-chip {
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(130deg, #20355f, #2a4f8d);
+    border: 1px solid #3e66ab;
+    border-radius: 999px;
+    padding: 6px 12px;
+}
+
+.top-confidence {
+    color: #c7d7ff;
+    font-size: 0.95rem;
+}
+
+.rank-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+
+.rank-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(18, 25, 41, 0.72);
+}
+
+.rank-item-top {
+    border-color: #4b7fd3;
+    background: rgba(30, 48, 83, 0.78);
+}
+
+.rank-label {
+    font-weight: 600;
+}
+
+.rank-score {
+    color: #bcd2ff;
+}
+
+.explanation {
+    color: #dfe7ff;
+    line-height: 1.5;
+    margin-bottom: 14px;
+}
+
+.detected-items-title {
+    color: #c8d5fa;
+    margin-bottom: 8px;
+    font-size: 0.95rem;
+}
+
+.item-chip-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.item-chip {
+    display: inline-block;
+    border: 1px solid #30415f;
+    background: rgba(16, 23, 38, 0.86);
+    color: #cad7fa;
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-size: 0.84rem;
+}
+
+.feedback-section {
+    margin-top: 14px;
+}
+
+.feedback-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.feedback-btn {
+    padding: 10px 16px;
+    font-size: 0.92rem;
 }
 
 @media (max-width: 768px) {

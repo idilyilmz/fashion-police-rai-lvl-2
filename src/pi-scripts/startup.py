@@ -4,9 +4,12 @@ import time
 import sys
 import webbrowser
 
+
+DEFAULT_START_PATH = "/"
+
 def main():
     # Path to the Fashion-Police directory
-    target_dir = os.path.expanduser("~/Documents/Fashion_Police")
+    target_dir = os.path.expanduser("~/Documents/studio-rai-group-project-HX1R")
     
     # Change to the target directory
     try:
@@ -25,8 +28,13 @@ def main():
     print("Waiting for server to start...")
     time.sleep(5)
 
-    # Open the browser to the specified URL in fullscreen (kiosk) mode
-    url = "http://localhost:8000/classification-flow.html"
+    # Open the browser to the specified URL in fullscreen (kiosk) mode.
+    # You can override the default page with APP_START_PATH, e.g.:
+    # APP_START_PATH=/work-direction.html
+    start_path = os.getenv("APP_START_PATH", DEFAULT_START_PATH).strip() or DEFAULT_START_PATH
+    if not start_path.startswith("/"):
+        start_path = "/" + start_path
+    url = f"http://localhost:8000{start_path}"
     print(f"Opening browser in fullscreen to {url}...")
     
     # Using chromium-browser (default on Raspberry Pi) in kiosk mode

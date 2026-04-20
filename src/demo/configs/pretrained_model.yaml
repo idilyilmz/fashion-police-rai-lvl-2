@@ -1,0 +1,46 @@
+project_root: .
+
+model:
+  # Hugging Face repository + filename
+  repo_id: Bingsu/adetailer
+  filename: deepfashion2_yolov8s-seg.pt
+
+  # Local save location
+  local_model_path: src/demo/artifacts/deepfashion2_yolov8s-seg.pt
+
+inference:
+  conf_threshold: 0.25
+  min_item_confidence: 0.30
+  iou_threshold: 0.45
+  max_det: 50
+
+  # Final category_id = int(detected_class_id) + class_id_offset.
+  # For remapped PeopleClothing YOLO models this is usually 1
+  # (model classes 0..7 become IDs 1..8).
+  class_id_offset: 1
+
+  # Optional: force taxonomy for work-direction feature extraction.
+  # Supported: auto, deepfashion2, peopleclothing.
+  taxonomy: auto
+
+  # Optional: explicit class-id to class-name map when model.names is missing
+  # or does not match your remapped training labels.
+  # class_names:
+  #   1: upper_body
+  #   2: lower_body
+  #   3: full_body
+  #   4: shoes
+  #   5: accessories
+  #   6: skin
+  #   7: hair
+  #   8: other
+
+  # Optional: override default grouping used by work-direction scoring.
+  # class_groups:
+  #   upper_color: [1, 3]
+  #   lower_color: [2, 3, 4]
+  #   accessory: [5]
+  #   skin: [6]
+
+prediction:
+  top_k: 3
