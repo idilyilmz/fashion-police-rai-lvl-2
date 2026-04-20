@@ -6,7 +6,11 @@ Het Fashion Police project, is een experimenteel project. Er wordt op basis van 
 
 ## Samenvatting
 
-[Hier komt de samenvatting - in te vullen na afronding van het onderzoek.]
+In dit onderzoek is gekeken welke interface methode het meest geschikt is om een foto te maken voor classificatie op kledingstijl binnen het Fashion Police project. Op basis van literatuuronderzoek zijn drie methodes gekozen: gesture control, touch screen control en fysieke knoppen. De gekozen methode moet in ieder geval een duidelijke trigger geven voor het maken van een foto en gebruikers de mogelijkheid geven om op afstand van de camera te staan.
+
+Uit de observaties tijdens AI020 blijkt dat gesture control goed werkt. Het systeem reageert snel en meestal consistent. Wel kwamen er bij meerdere gebruikers foutieve of moeizame triggers voor. Daarnaast bleek de gekozen gesture (handen omhoog naast het hoofd) het segmentatie model te hinderen, waardoor delen van het bovenlichaam soms niet goed werden meegenomen in de classificatie. Touch screen control bleek in de huidige opstelling minder bruikbaar door technische beperkingen in de hardware aansluiting en de beperkte 'responsiveness' van het scherm. Wel heeft het veel potentie, omdat onbedoelde triggers minder snel voorkomen dan bij gesture control.
+
+[Hier komt nog een samenvatting van fysieke knoppen en de conclusie]
 
 ## Hoofd- en deelvragen
 
