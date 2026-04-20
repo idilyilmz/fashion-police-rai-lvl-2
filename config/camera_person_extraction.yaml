@@ -17,3 +17,28 @@ standing_keypoint_confidence: 0.35
 standing_min_leg_angle_deg: 130.0
 standing_min_body_height_ratio: 0.45
 output_dir: outputs/camera_person_crops
+
+# face_blurrer runtime tuning
+strict_confirmation_window_size: 4
+strict_confirmation_min_positives: 2
+strict_evaluation_interval_seconds: 0.25
+pose_evaluation_interval_seconds: 0.25
+save_interval_seconds: 1.0
+save_all_sampled_frames_for_review: false
+review_output_dir: face_blur_review_frames
+
+# debug/overlay tuning
+draw_pose_debug_overlay: true
+pose_debug_overlay_interval_frames: 3
+pose_debug_keypoint_confidence: 0.20
+info_panel_height_px: 78
+
+# dataset capture filtering/deduplication
+dataset_duplicate_iou_threshold: 0.45
+dataset_duplicate_cooldown_seconds: 35.0
+dataset_duplicate_center_distance_ratio: 0.14
+dataset_duplicate_area_ratio_delta: 0.45
+dataset_min_bbox_width_ratio: 0.08
+dataset_min_bbox_height_ratio: 0.24
+dataset_min_bbox_width_px: 90
+dataset_min_bbox_height_px: 180

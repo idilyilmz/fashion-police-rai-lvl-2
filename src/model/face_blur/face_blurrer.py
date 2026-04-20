@@ -557,7 +557,9 @@ class WebcamStream:
 		start_time = time.monotonic()
 		next_save_time = start_time
 		next_strict_eval_time = start_time
-		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
+		strict_confirmation_history: deque[bool] = deque(
+			maxlen=int(cfg["strict_confirmation_window_size"])
+		)
 		last_strict_standing_confirmed = False
 		selection_state = create_person_dataset_selection_state()
 		recent_saved_bboxes: deque[tuple[float, tuple[int, int, int, int]]] = deque(maxlen=128)
@@ -569,7 +571,7 @@ class WebcamStream:
 				track_timeout_seconds=float(cfg["track_timeout_seconds"]),
 				overlap_iou_threshold=float(cfg["overlap_iou_threshold"]),
 				# Global standing gate already controls should_save; avoid second-pass false negatives.
-				standing_only=bool(cfg["standing_only"]),
+				standing_only=False,
 				standing_keypoint_confidence=float(cfg["standing_keypoint_confidence"]),
 				standing_min_leg_angle_deg=float(cfg["standing_min_leg_angle_deg"]),
 				standing_min_body_height_ratio=float(cfg["standing_min_body_height_ratio"]),
@@ -596,7 +598,7 @@ class WebcamStream:
 				device=cfg["device"],
 			),
 			throttle_config=PoseStandingThrottleConfig(
-				min_interval_seconds=POSE_EVALUATION_INTERVAL_SECONDS,
+				min_interval_seconds=float(cfg["pose_evaluation_interval_seconds"]),
 			),
 		)
 		last_setup_info = {
@@ -646,14 +648,14 @@ class WebcamStream:
 				should_sample_frame=should_sample_frame,
 				should_run_strict_eval=should_run_strict_eval,
 				last_strict_standing_confirmed=last_strict_standing_confirmed,
-				window_size=STRICT_CONFIRMATION_WINDOW_SIZE,
-				min_positives=STRICT_CONFIRMATION_MIN_POSITIVES,
+				window_size=int(cfg["strict_confirmation_window_size"]),
+				min_positives=int(cfg["strict_confirmation_min_positives"]),
 				live_standing_candidate=live_standing_candidate,
 				strict_standing_result=live_standing_candidate,
 			)
 			last_strict_standing_confirmed = decision.last_strict_standing_confirmed
 			if should_run_strict_eval:
-				next_strict_eval_time = now + STRICT_EVALUATION_INTERVAL_SECONDS
+				next_strict_eval_time = now + float(cfg["strict_evaluation_interval_seconds"])
 
 			should_save = decision.should_save
 			
@@ -671,7 +673,11 @@ class WebcamStream:
 			if should_sample_frame:
 				sample_name = f"Live Video - {format(date.today())} - {time.strftime('%H-%M-%S')}"
 				if should_save:
-					print(f"Sample approved: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
+					print(
+						"Sample approved: standing confirmed by "
+						f"{int(cfg['strict_confirmation_min_positives'])}/"
+						f"{int(cfg['strict_confirmation_window_size'])} strict window check."
+					)
 
 					frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 					try:
@@ -703,17 +709,17 @@ class WebcamStream:
 						detections_to_crop = _filter_detections_by_min_bbox_size(
 							detections=detections_to_crop,
 							frame_shape=frame_rgb.shape,
-							min_width_ratio=DATASET_MIN_BBOX_WIDTH_RATIO,
-							min_height_ratio=DATASET_MIN_BBOX_HEIGHT_RATIO,
-							min_width_px=DATASET_MIN_BBOX_WIDTH_PX,
-							min_height_px=DATASET_MIN_BBOX_HEIGHT_PX,
+							min_width_ratio=float(cfg["dataset_min_bbox_width_ratio"]),
+							min_height_ratio=float(cfg["dataset_min_bbox_height_ratio"]),
+							min_width_px=int(cfg["dataset_min_bbox_width_px"]),
+							min_height_px=int(cfg["dataset_min_bbox_height_px"]),
 						)
 					if self.dataset_mode and detections_to_crop:
 						now_for_dedupe = time.monotonic()
 						# Expire old entries first.
 						while recent_saved_bboxes and (
 							now_for_dedupe - recent_saved_bboxes[0][0]
-						) > DATASET_DUPLICATE_COOLDOWN_SECONDS:
+						) > float(cfg["dataset_duplicate_cooldown_seconds"]):
 							recent_saved_bboxes.popleft()
 
 						filtered_to_crop: list[dict[str, object]] = []
@@ -726,8 +732,10 @@ class WebcamStream:
 								bbox=bbox,
 								recent_saved_bboxes=recent_saved_bboxes,
 								now_monotonic=now_for_dedupe,
-								cooldown_seconds=DATASET_DUPLICATE_COOLDOWN_SECONDS,
-								iou_threshold=DATASET_DUPLICATE_IOU_THRESHOLD,
+								cooldown_seconds=float(cfg["dataset_duplicate_cooldown_seconds"]),
+								iou_threshold=float(cfg["dataset_duplicate_iou_threshold"]),
+								center_distance_ratio_threshold=float(cfg["dataset_duplicate_center_distance_ratio"]),
+								area_ratio_delta_threshold=float(cfg["dataset_duplicate_area_ratio_delta"]),
 								frame_shape=frame_rgb.shape,
 							):
 								continue
@@ -769,10 +777,10 @@ class WebcamStream:
 						fallback_candidates = _filter_detections_by_min_bbox_size(
 							detections=selection.filtered_detections,
 							frame_shape=frame_rgb.shape,
-							min_width_ratio=DATASET_MIN_BBOX_WIDTH_RATIO,
-							min_height_ratio=DATASET_MIN_BBOX_HEIGHT_RATIO,
-							min_width_px=DATASET_MIN_BBOX_WIDTH_PX,
-							min_height_px=DATASET_MIN_BBOX_HEIGHT_PX,
+							min_width_ratio=float(cfg["dataset_min_bbox_width_ratio"]),
+							min_height_ratio=float(cfg["dataset_min_bbox_height_ratio"]),
+							min_width_px=int(cfg["dataset_min_bbox_width_px"]),
+							min_height_px=int(cfg["dataset_min_bbox_height_px"]),
 						)
 						fallback_detection = _select_primary_detection(fallback_candidates, frame_rgb.shape)
 						if fallback_detection is not None:
@@ -784,8 +792,10 @@ class WebcamStream:
 									bbox=fallback_bbox,
 									recent_saved_bboxes=recent_saved_bboxes,
 									now_monotonic=now_for_fallback,
-									cooldown_seconds=DATASET_DUPLICATE_COOLDOWN_SECONDS,
-									iou_threshold=DATASET_DUPLICATE_IOU_THRESHOLD,
+									cooldown_seconds=float(cfg["dataset_duplicate_cooldown_seconds"]),
+									iou_threshold=float(cfg["dataset_duplicate_iou_threshold"]),
+									center_distance_ratio_threshold=float(cfg["dataset_duplicate_center_distance_ratio"]),
+									area_ratio_delta_threshold=float(cfg["dataset_duplicate_area_ratio_delta"]),
 									frame_shape=frame_rgb.shape,
 								):
 									fallback_detection = None
@@ -840,20 +850,39 @@ class WebcamStream:
 						f"(raw={len(detections)} kept={len(selection.filtered_detections)} standing={len(selection.detections_to_save)})"
 					)
 					
-					if SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
+					if bool(cfg["save_all_sampled_frames_for_review"]):
 						setup_tag = "setup_ok" if setup_info["setup_ok"] else "setup_adjust"
 						review_name = f"{sample_name}_saved_{setup_tag}"
-						save_review_frame(frame, review_name, subfolder="raw")
-						save_review_frame(frame, review_name, subfolder="preview")
+						save_review_frame(
+							frame,
+							review_name,
+							review_output_dir=str(cfg["review_output_dir"]),
+							subfolder="raw",
+						)
+						save_review_frame(
+							frame,
+							review_name,
+							review_output_dir=str(cfg["review_output_dir"]),
+							subfolder="preview",
+						)
 				else:
-					print(f"Skipped sampled frame: standing not confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
+					print(
+						"Skipped sampled frame: standing not confirmed by "
+						f"{int(cfg['strict_confirmation_min_positives'])}/"
+						f"{int(cfg['strict_confirmation_window_size'])} strict window check."
+					)
 					
-					if SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW:
+					if bool(cfg["save_all_sampled_frames_for_review"]):
 						setup_tag = "setup_ok" if setup_info["setup_ok"] else "setup_adjust"
 						review_name = f"{sample_name}_skipped_{setup_tag}"
-						save_review_frame(frame, review_name, subfolder="raw")
+						save_review_frame(
+							frame,
+							review_name,
+							review_output_dir=str(cfg["review_output_dir"]),
+							subfolder="raw",
+						)
 
-				next_save_time = now + SAVE_INTERVAL_SECONDS
+				next_save_time = now + float(cfg["save_interval_seconds"])
 			
 			# Don't max out the CPU entirely
 			time.sleep(0.01)
@@ -865,6 +894,7 @@ class WebcamStream:
 			return
 
 		self.runtime_config = _load_camera_runtime_config()
+		cfg = self.runtime_config
 
 		self.disable_standing = disable_standing
 		self.dataset_mode = bool(dataset_mode)
@@ -935,9 +965,9 @@ class WebcamStream:
 					save_frame_to_disk=False
 				)
 
-				if DRAW_POSE_DEBUG_OVERLAY and not self.disable_standing:
+				if bool(cfg["draw_pose_debug_overlay"]) and not self.disable_standing:
 					self._debug_frame_counter += 1
-					if (self._debug_frame_counter % POSE_DEBUG_OVERLAY_INTERVAL_FRAMES) == 0:
+					if (self._debug_frame_counter % int(cfg["pose_debug_overlay_interval_frames"])) == 0:
 						frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 						self._last_pose_overlay_detections = detect_people_with_yolo(
 							frame=frame_rgb,
@@ -954,6 +984,7 @@ class WebcamStream:
 						standing_keypoint_confidence=float(self.runtime_config["standing_keypoint_confidence"]),
 						standing_min_leg_angle_deg=float(self.runtime_config["standing_min_leg_angle_deg"]),
 						standing_min_body_height_ratio=float(self.runtime_config["standing_min_body_height_ratio"]),
+						keypoint_conf_threshold=float(cfg["pose_debug_keypoint_confidence"]),
 					)
 
 				if self.disable_standing:
@@ -965,6 +996,7 @@ class WebcamStream:
 						status_color=self.status_color,
 						setup_text=self.setup_text,
 						setup_color=self.setup_color,
+						panel_height=int(cfg["info_panel_height_px"]),
 					)
 				
 				self.latest_frame = composed_frame.copy()
