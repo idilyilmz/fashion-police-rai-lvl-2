@@ -119,19 +119,19 @@ DIRECTION_PROTOTYPES = {
     },
 }
 
-# Small priors to reduce systematic center-bias toward Research.
+# Direction priors are intentionally neutral to avoid persistent label bias.
 DIRECTION_PRIORS = {
-    "Finance": 1.03,
-    "Corporate": 1.02,
-    "Research": 0.90,
-    "Startup": 1.03,
-    "Creative": 1.04,
+    "Finance": 1.00,
+    "Corporate": 1.00,
+    "Research": 1.00,
+    "Startup": 1.00,
+    "Creative": 1.00,
 }
 
 # Global balancing controls for direction probabilities.
 # Higher temperature flattens peaks; uniform blend reduces overconfident collapse.
-DIRECTION_SCORE_TEMPERATURE = 1.55
-DIRECTION_UNIFORM_BLEND = 0.28
+DIRECTION_SCORE_TEMPERATURE = 1.15
+DIRECTION_UNIFORM_BLEND = 0.10
 
 DEFAULT_CLASS_GROUPS_BY_TAXONOMY: dict[str, dict[str, set[int]]] = {
     "deepfashion2": {
@@ -174,8 +174,12 @@ _RUNTIME: dict[str, Any] | None = None
 NOSE_IDX = 0
 LEFT_SHOULDER_IDX = 11
 RIGHT_SHOULDER_IDX = 12
+LEFT_ELBOW_IDX = 13
+RIGHT_ELBOW_IDX = 14
 LEFT_WRIST_IDX = 15
 RIGHT_WRIST_IDX = 16
+LEFT_HIP_IDX = 23
+RIGHT_HIP_IDX = 24
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -219,13 +223,14 @@ def _load_runtime_config() -> dict[str, Any]:
     return {
         "model_path": local_model_path,
         "conf": float(inf_cfg.get("conf_threshold", 0.25)),
+        "min_item_confidence": float(inf_cfg.get("min_item_confidence", 0.30)),
         "iou": float(inf_cfg.get("iou_threshold", 0.45)),
         "class_id_offset": int(inf_cfg.get("class_id_offset", 1)),
         "imgsz": int(inf_cfg.get("imgsz", 960)),
         "device": str(inf_cfg.get("device", "cpu")),
         "class_names": inf_cfg.get("class_names", {}),
         "class_groups": inf_cfg.get("class_groups", {}),
-        "taxonomy": str(inf_cfg.get("taxonomy", "peopleclothing")).strip().lower(),
+        "taxonomy": str(inf_cfg.get("taxonomy", "auto")).strip().lower(),
     }
 
 
@@ -285,7 +290,7 @@ def _resolve_class_name_map(runtime: dict[str, Any], model: YOLO) -> dict[int, s
 
 
 def _infer_taxonomy(runtime: dict[str, Any], class_name_map: dict[int, str]) -> str:
-    forced = str(runtime.get("taxonomy", "peopleclothing")).strip().lower()
+    forced = str(runtime.get("taxonomy", "auto")).strip().lower()
     if forced in DEFAULT_CLASS_GROUPS_BY_TAXONOMY:
         return forced
 
@@ -396,7 +401,7 @@ def check_surrender_pose_from_bytes(
     image_bytes: bytes,
     conf: float = 0.25,
     imgsz: int = 640,
-    keypoint_confidence: float = 0.30,
+    keypoint_confidence: float = 0.20,
 ) -> dict[str, Any]:
     _ = (conf, imgsz)
 
@@ -410,6 +415,9 @@ def check_surrender_pose_from_bytes(
         return {
             "has_pose": False,
             "has_surrender_pose": False,
+            "has_photo_pose": False,
+            "capture_pose_detected": False,
+            "pose_type": "none",
             "person_count": 0,
             "max_confidence": 0.0,
         }
@@ -422,36 +430,107 @@ def check_surrender_pose_from_bytes(
         visibility = float(getattr(landmarks[idx], "visibility", 0.0))
         return visibility >= float(keypoint_confidence)
 
-    required = [LEFT_SHOULDER_IDX, RIGHT_SHOULDER_IDX, LEFT_WRIST_IDX, RIGHT_WRIST_IDX, NOSE_IDX]
-    if not all(valid(idx) for idx in required):
-        return {
-            "has_pose": True,
-            "has_surrender_pose": False,
-            "person_count": 1,
-            "max_confidence": max(float(getattr(lm, "visibility", 0.0)) for lm in landmarks),
-        }
-
     left_shoulder = landmarks[LEFT_SHOULDER_IDX]
     right_shoulder = landmarks[RIGHT_SHOULDER_IDX]
     left_wrist = landmarks[LEFT_WRIST_IDX]
     right_wrist = landmarks[RIGHT_WRIST_IDX]
+    left_elbow = landmarks[LEFT_ELBOW_IDX]
+    right_elbow = landmarks[RIGHT_ELBOW_IDX]
+    left_hip = landmarks[LEFT_HIP_IDX]
+    right_hip = landmarks[RIGHT_HIP_IDX]
     head = landmarks[NOSE_IDX]
+
+    required_photo = [
+        LEFT_SHOULDER_IDX,
+        RIGHT_SHOULDER_IDX,
+        LEFT_ELBOW_IDX,
+        RIGHT_ELBOW_IDX,
+        LEFT_HIP_IDX,
+        RIGHT_HIP_IDX,
+    ]
+    required_surrender = [
+        LEFT_SHOULDER_IDX,
+        RIGHT_SHOULDER_IDX,
+        LEFT_WRIST_IDX,
+        RIGHT_WRIST_IDX,
+        NOSE_IDX,
+    ]
+
+    has_required_photo = all(valid(idx) for idx in required_photo)
+    has_required_surrender = all(valid(idx) for idx in required_surrender)
+    left_wrist_valid = valid(LEFT_WRIST_IDX)
+    right_wrist_valid = valid(RIGHT_WRIST_IDX)
 
     shoulder_width = abs(float(right_shoulder.x) - float(left_shoulder.x))
     shoulder_width = max(0.08, shoulder_width)
 
-    left_hand_up = float(left_wrist.y) <= float(left_shoulder.y) + 0.04
-    right_hand_up = float(right_wrist.y) <= float(right_shoulder.y) + 0.04
+    left_hand_up = left_wrist_valid and float(left_wrist.y) <= float(left_shoulder.y) + 0.04
+    right_hand_up = right_wrist_valid and float(right_wrist.y) <= float(right_shoulder.y) + 0.04
 
-    left_near_head = abs(float(left_wrist.x) - float(head.x)) <= 1.3 * shoulder_width
-    right_near_head = abs(float(right_wrist.x) - float(head.x)) <= 1.3 * shoulder_width
+    left_near_head = left_wrist_valid and abs(float(left_wrist.x) - float(head.x)) <= 1.3 * shoulder_width
+    right_near_head = right_wrist_valid and abs(float(right_wrist.x) - float(head.x)) <= 1.3 * shoulder_width
 
-    has_surrender_pose = bool(left_hand_up and right_hand_up and left_near_head and right_near_head)
+    has_surrender_pose = bool(
+        has_required_surrender
+        and left_hand_up
+        and right_hand_up
+        and left_near_head
+        and right_near_head
+    )
+
+    # "Photo pose": standing upright with both hands lowered near the hips.
+    shoulders_level = abs(float(left_shoulder.y) - float(right_shoulder.y)) <= 0.08
+    hips_level = abs(float(left_hip.y) - float(right_hip.y)) <= 0.10
+    torso_upright = (
+        float(left_shoulder.y) < float(left_hip.y)
+        and float(right_shoulder.y) < float(right_hip.y)
+    )
+    left_hand_lowered = (
+        float(left_wrist.y) >= float(left_shoulder.y) + 0.08
+        if left_wrist_valid
+        else float(left_elbow.y) >= float(left_shoulder.y) + 0.06
+    )
+    right_hand_lowered = (
+        float(right_wrist.y) >= float(right_shoulder.y) + 0.08
+        if right_wrist_valid
+        else float(right_elbow.y) >= float(right_shoulder.y) + 0.06
+    )
+    hands_lowered = left_hand_lowered and right_hand_lowered
+    elbows_lowered = (
+        float(left_elbow.y) >= float(left_shoulder.y)
+        and float(right_elbow.y) >= float(right_shoulder.y)
+    )
+    left_hand_near_hip = (
+        abs(float(left_wrist.x) - float(left_hip.x)) <= 1.45 * shoulder_width
+        if left_wrist_valid
+        else abs(float(left_elbow.x) - float(left_hip.x)) <= 1.20 * shoulder_width
+    )
+    right_hand_near_hip = (
+        abs(float(right_wrist.x) - float(right_hip.x)) <= 1.45 * shoulder_width
+        if right_wrist_valid
+        else abs(float(right_elbow.x) - float(right_hip.x)) <= 1.20 * shoulder_width
+    )
+    has_photo_pose = bool(
+        has_required_photo
+        and shoulders_level
+        and hips_level
+        and torso_upright
+        and hands_lowered
+        and elbows_lowered
+        and (left_hand_near_hip or not left_wrist_valid)
+        and (right_hand_near_hip or not right_wrist_valid)
+    )
+
+    capture_pose_detected = bool(has_surrender_pose or has_photo_pose)
+    pose_type = "surrender" if has_surrender_pose else ("photo" if has_photo_pose else "none")
     max_confidence = max(float(getattr(lm, "visibility", 0.0)) for lm in landmarks)
 
     return {
         "has_pose": True,
         "has_surrender_pose": has_surrender_pose,
+        "has_photo_pose": has_photo_pose,
+        "capture_pose_detected": capture_pose_detected,
+        "pose_type": pose_type,
         "person_count": 1,
         "max_confidence": max_confidence,
     }
@@ -489,12 +568,15 @@ def detect_clothing_items_live(
         return []
 
     class_offset = int(runtime["class_id_offset"])
+    min_item_confidence = float(runtime.get("min_item_confidence", 0.30))
     xyxy = boxes.xyxy.cpu().numpy().astype(int)
     classes = boxes.cls.cpu().numpy().astype(int)
     confs = boxes.conf.cpu().numpy() if boxes.conf is not None else np.ones(len(classes))
 
     detections: list[dict[str, Any]] = []
     for box, raw_cls, conf in zip(xyxy, classes, confs):
+        if float(conf) < min_item_confidence:
+            continue
         x1, y1, x2, y2 = [int(v) for v in box.tolist()]
         class_id = int(raw_cls + class_offset)
         detections.append(
@@ -530,11 +612,18 @@ def draw_clothing_detections(frame_bgr: np.ndarray, detections: list[dict[str, A
     return rendered
 
 
-def _result_has_detections(result: Any) -> bool:
+def _result_has_detections(result: Any, min_confidence: float = 0.0) -> bool:
     boxes = getattr(result, "boxes", None)
     if boxes is None or getattr(boxes, "cls", None) is None:
         return False
-    return int(boxes.cls.numel()) > 0
+    if int(boxes.cls.numel()) <= 0:
+        return False
+
+    confs = getattr(boxes, "conf", None)
+    if confs is None:
+        return True
+
+    return bool((confs >= float(min_confidence)).any().item())
 
 
 def _compute_color_ratios(rgb_image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
@@ -797,7 +886,8 @@ def _score_directions(style_scores: dict[str, float]) -> tuple[list[dict[str, fl
         contribution_sum = 0.0
         for feature in SCORE_FEATURES:
             weight = SCORE_WEIGHTS[feature]
-            similarity = 1.0 - abs(style_scores[feature] - prototype[feature])
+            distance = abs(style_scores[feature] - prototype[feature])
+            similarity = (1.0 - distance) ** 1.35
             contribution_sum += weight * similarity
         raw_score = _clamp(contribution_sum / weight_total)
         raw_score = _clamp(raw_score * float(DIRECTION_PRIORS.get(direction, 1.0)))
@@ -883,6 +973,7 @@ def _build_explanation(
 def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
     runtime = _get_runtime()
     model = _get_model()
+    min_item_confidence = float(runtime.get("min_item_confidence", 0.30))
     class_name_map = _resolve_class_name_map(runtime, model)
     taxonomy = _infer_taxonomy(runtime, class_name_map)
     class_groups = _resolve_class_groups(runtime, taxonomy)
@@ -907,7 +998,7 @@ def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
 
     # Second-chance pass for snapshot predictions: if no garments are found,
     # rerun once with a more permissive threshold on the same captured photo.
-    if not _result_has_detections(result):
+    if not _result_has_detections(result, min_item_confidence):
         retry_conf = max(0.08, float(runtime["conf"]) * 0.5)
         retry_imgsz = max(int(runtime["imgsz"]), 960)
         retry_results = model.predict(
@@ -937,6 +1028,8 @@ def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
         image_h, image_w = rgb_image.shape[:2]
 
         for i, raw_cls in enumerate(classes):
+            if float(confs[i]) < min_item_confidence:
+                continue
             class_id = int(raw_cls + class_offset)
             resized_mask = cv2.resize(mask_data[i], (image_w, image_h), interpolation=cv2.INTER_NEAREST) > 0.5
 
@@ -969,15 +1062,6 @@ def predict_work_direction_from_bytes(image_bytes: bytes) -> dict[str, Any]:
     ranked, top_raw, score_gap = _score_directions(style_scores)
     top3 = ranked[:3]
     predicted_direction = str(top3[0]["direction"]) if top3 else "Corporate"
-
-    # When predictions are nearly tied, avoid defaulting to Research unless it
-    # is meaningfully better than alternatives.
-    if len(top3) >= 2 and predicted_direction == "Research":
-        second_direction = str(top3[1]["direction"])
-        second_raw = float(top3[1].get("raw_score", 0.0))
-        research_margin = float(top_raw - second_raw)
-        if research_margin < 0.035:
-            predicted_direction = second_direction
 
     low_evidence = clothing_area_ratio_image < 0.025 or len(class_masks) <= 1
     ambiguous = score_gap < 0.045

@@ -29,6 +29,7 @@ from src.model.face_blur.pose_standing_filter import (
 	is_standing_pose,
 )
 from src.model.utils.person_extraction import (
+	PersonSample,
 	PersonDatasetSelectionConfig,
 	create_person_dataset_selection_state,
 	detect_people_with_yolo,
@@ -54,6 +55,10 @@ DRAW_POSE_DEBUG_OVERLAY = True
 POSE_DEBUG_OVERLAY_INTERVAL_FRAMES = 3
 POSE_DEBUG_KEYPOINT_CONFIDENCE = 0.20
 INFO_PANEL_HEIGHT_PX = 78
+DATASET_DUPLICATE_IOU_THRESHOLD = 0.45
+DATASET_DUPLICATE_COOLDOWN_SECONDS = 35.0
+DATASET_DUPLICATE_CENTER_DISTANCE_RATIO = 0.14
+DATASET_DUPLICATE_AREA_RATIO_DELTA = 0.45
 
 DATASET_CREATION_RUNS_FOLDER = "dataset_creation_runs"
 
@@ -167,6 +172,102 @@ def _draw_pose_debug_overlay(
 	return output
 
 
+def _select_primary_detection(
+	detections: list[dict[str, object]],
+	frame_shape: tuple[int, ...],
+) -> dict[str, object] | None:
+	"""Pick one main person detection, favoring central and larger boxes."""
+
+	if not detections:
+		return None
+
+	frame_h, frame_w = frame_shape[:2]
+	center_x = frame_w * 0.5
+	center_y = frame_h * 0.5
+	max_center_dist = max((center_x ** 2 + center_y ** 2) ** 0.5, 1.0)
+	max_area = max(1, frame_w * frame_h)
+
+	def score(det: dict[str, object]) -> float:
+		bbox = det.get("bbox")
+		if bbox is None or len(bbox) != 4:
+			return -1e9
+
+		x1, y1, x2, y2 = [int(v) for v in bbox]
+		w = max(1, x2 - x1)
+		h = max(1, y2 - y1)
+		area_norm = (w * h) / max_area
+
+		cx = (x1 + x2) * 0.5
+		cy = (y1 + y2) * 0.5
+		dist_norm = (((cx - center_x) ** 2 + (cy - center_y) ** 2) ** 0.5) / max_center_dist
+
+		# Higher is better: prefer central persons, then larger crops.
+		return (1.35 * area_norm) - (0.85 * dist_norm)
+
+	return max(detections, key=score)
+
+
+def _bbox_iou(box_a: tuple[int, int, int, int], box_b: tuple[int, int, int, int]) -> float:
+	ax1, ay1, ax2, ay2 = box_a
+	bx1, by1, bx2, by2 = box_b
+
+	inter_x1 = max(ax1, bx1)
+	inter_y1 = max(ay1, by1)
+	inter_x2 = min(ax2, bx2)
+	inter_y2 = min(ay2, by2)
+
+	inter_w = max(0, inter_x2 - inter_x1)
+	inter_h = max(0, inter_y2 - inter_y1)
+	inter_area = inter_w * inter_h
+
+	if inter_area <= 0:
+		return 0.0
+
+	area_a = max(1, (ax2 - ax1) * (ay2 - ay1))
+	area_b = max(1, (bx2 - bx1) * (by2 - by1))
+	union = max(1, area_a + area_b - inter_area)
+	return float(inter_area / union)
+
+
+def _is_recent_duplicate_bbox(
+	bbox: tuple[int, int, int, int],
+	recent_saved_bboxes: deque[tuple[float, tuple[int, int, int, int]]],
+	now_monotonic: float,
+	cooldown_seconds: float,
+	iou_threshold: float,
+	frame_shape: tuple[int, ...],
+) -> bool:
+	frame_h, frame_w = frame_shape[:2]
+	frame_diag = max((frame_w ** 2 + frame_h ** 2) ** 0.5, 1.0)
+	x1, y1, x2, y2 = bbox
+	center_x = (x1 + x2) * 0.5
+	center_y = (y1 + y2) * 0.5
+	area = max(1.0, float((x2 - x1) * (y2 - y1)))
+
+	for saved_time, saved_bbox in recent_saved_bboxes:
+		if (now_monotonic - saved_time) > cooldown_seconds:
+			continue
+		sx1, sy1, sx2, sy2 = saved_bbox
+		saved_center_x = (sx1 + sx2) * 0.5
+		saved_center_y = (sy1 + sy2) * 0.5
+		saved_area = max(1.0, float((sx2 - sx1) * (sy2 - sy1)))
+
+		center_dist_ratio = (
+			(((center_x - saved_center_x) ** 2 + (center_y - saved_center_y) ** 2) ** 0.5)
+			/ frame_diag
+		)
+		area_ratio_delta = abs(area - saved_area) / max(area, saved_area)
+
+		if _bbox_iou(bbox, saved_bbox) >= iou_threshold:
+			return True
+		if (
+			center_dist_ratio <= DATASET_DUPLICATE_CENTER_DISTANCE_RATIO
+			and area_ratio_delta <= DATASET_DUPLICATE_AREA_RATIO_DELTA
+		):
+			return True
+	return False
+
+
 def _compose_frame_with_info_panel(
 	frame_bgr: np.ndarray,
 	status_text: str,
@@ -232,6 +333,7 @@ class WebcamStream:
 		self._is_streaming = False
 		self.preferred_width = 640
 		self.preferred_height = 480
+		self.dataset_mode = False
 
 	def _release_capture_locked(self):
 		if self.capture is not None:
@@ -320,17 +422,32 @@ class WebcamStream:
 		strict_confirmation_history: deque[bool] = deque(maxlen=STRICT_CONFIRMATION_WINDOW_SIZE)
 		last_strict_standing_confirmed = False
 		selection_state = create_person_dataset_selection_state()
-		selection_config = PersonDatasetSelectionConfig(
-			min_detection_width=140,
-			min_detection_height=220,
-			min_stable_frames_before_save=8,
-			track_timeout_seconds=30.0,
-			overlap_iou_threshold=PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD,
-			standing_only=True,
-			standing_keypoint_confidence=0.25,
-			standing_min_leg_angle_deg=130.0,
-			standing_min_body_height_ratio=0.45,
-		)
+		recent_saved_bboxes: deque[tuple[float, tuple[int, int, int, int]]] = deque(maxlen=128)
+		if self.dataset_mode:
+			selection_config = PersonDatasetSelectionConfig(
+				min_detection_width=96,
+				min_detection_height=170,
+				min_stable_frames_before_save=1,
+				track_timeout_seconds=30.0,
+				overlap_iou_threshold=PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD,
+				# Global standing gate already controls should_save; avoid second-pass false negatives.
+				standing_only=False,
+				standing_keypoint_confidence=0.25,
+				standing_min_leg_angle_deg=130.0,
+				standing_min_body_height_ratio=0.45,
+			)
+		else:
+			selection_config = PersonDatasetSelectionConfig(
+				min_detection_width=140,
+				min_detection_height=220,
+				min_stable_frames_before_save=8,
+				track_timeout_seconds=30.0,
+				overlap_iou_threshold=PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD,
+				standing_only=True,
+				standing_keypoint_confidence=0.25,
+				standing_min_leg_angle_deg=130.0,
+				standing_min_body_height_ratio=0.45,
+			)
 		pose_evaluator = TimedStandingPoseEvaluator(
 			filter_config=PoseStandingFilterConfig(
 				model_name=POSE_STANDING_MODEL_NAME,
@@ -426,9 +543,40 @@ class WebcamStream:
 						config=selection_config,
 					)
 
+					detections_to_crop = selection.detections_to_save
+					if self.dataset_mode and not detections_to_crop:
+						# Tracking IDs can be missing when tracker fallback is active.
+						# Keep dataset capture working by using filtered person boxes.
+						detections_to_crop = list(selection.filtered_detections)
+					if self.dataset_mode and detections_to_crop:
+						now_for_dedupe = time.monotonic()
+						# Expire old entries first.
+						while recent_saved_bboxes and (
+							now_for_dedupe - recent_saved_bboxes[0][0]
+						) > DATASET_DUPLICATE_COOLDOWN_SECONDS:
+							recent_saved_bboxes.popleft()
+
+						filtered_to_crop: list[dict[str, object]] = []
+						for det in detections_to_crop:
+							bbox_raw = det.get("bbox")
+							if bbox_raw is None or len(bbox_raw) != 4:
+								continue
+							bbox = tuple(int(v) for v in bbox_raw)
+							if _is_recent_duplicate_bbox(
+								bbox=bbox,
+								recent_saved_bboxes=recent_saved_bboxes,
+								now_monotonic=now_for_dedupe,
+								cooldown_seconds=DATASET_DUPLICATE_COOLDOWN_SECONDS,
+								iou_threshold=DATASET_DUPLICATE_IOU_THRESHOLD,
+								frame_shape=frame_rgb.shape,
+							):
+								continue
+							filtered_to_crop.append(det)
+						detections_to_crop = filtered_to_crop
+
 					samples = extract_person_samples(
 						frame=frame_rgb,
-						detections=selection.detections_to_save,
+						detections=detections_to_crop,
 						metadata={
 							"source": "webcam",
 							"timestamp": datetime.now(timezone.utc).isoformat(),
@@ -456,10 +604,69 @@ class WebcamStream:
 						default_timestamp=datetime.now(timezone.utc).isoformat(),
 						sample_cooldown_seconds=0.0,
 					)
+					if self.dataset_mode and len(records) == 0:
+						fallback_samples: list[PersonSample] = []
+						fallback_detection = _select_primary_detection(selection.filtered_detections, frame_rgb.shape)
+						if fallback_detection is not None:
+							fallback_bbox_raw = fallback_detection.get("bbox")
+							if fallback_bbox_raw is not None and len(fallback_bbox_raw) == 4:
+								fallback_bbox = tuple(int(v) for v in fallback_bbox_raw)
+								now_for_fallback = time.monotonic()
+								if _is_recent_duplicate_bbox(
+									bbox=fallback_bbox,
+									recent_saved_bboxes=recent_saved_bboxes,
+									now_monotonic=now_for_fallback,
+									cooldown_seconds=DATASET_DUPLICATE_COOLDOWN_SECONDS,
+									iou_threshold=DATASET_DUPLICATE_IOU_THRESHOLD,
+									frame_shape=frame_rgb.shape,
+								):
+									fallback_detection = None
+						if fallback_detection is not None:
+							fallback_samples = extract_person_samples(
+								frame=frame_rgb,
+								detections=[fallback_detection],
+								metadata={
+									"source": "webcam",
+									"timestamp": datetime.now(timezone.utc).isoformat(),
+									"note": "fallback_primary_detection_on_green_check",
+								},
+							)
+						if fallback_samples:
+							for fallback_sample in fallback_samples:
+								crop_bgr = cv2.cvtColor(fallback_sample.cropped_image, cv2.COLOR_RGB2BGR)
+								with self.model_lock:
+									crop_face_areas = get_face_areas(self.model, crop_bgr)
+								blurred_crop_bgr = apply_blur(
+									crop_bgr,
+									crop_face_areas,
+									Path(sample_name),
+									output_dir=run_output_dir,
+									save_frame_to_disk=False,
+								)
+								fallback_sample.cropped_image = cv2.cvtColor(blurred_crop_bgr, cv2.COLOR_BGR2RGB)
+						fallback_records, _ = persist_person_samples(
+							samples=fallback_samples,
+							output_dir=run_output_dir,
+							image_stem=sample_name.replace(" ", "_"),
+							default_source="webcam",
+							default_timestamp=datetime.now(timezone.utc).isoformat(),
+							sample_cooldown_seconds=0.0,
+						)
+						records.extend(fallback_records)
+						if fallback_records:
+							print("Saved dataset fallback frame for approved standing sample.")
+						elif not fallback_samples:
+							print("Approved sample had no valid person crop candidates; skipping save.")
 					for record in records:
 						tracking_id = record.get("tracking_id")
 						if tracking_id is not None:
 							selection_state.saved_track_ids.add(int(tracking_id))
+						if self.dataset_mode:
+							bbox_raw = record.get("bbox")
+							if isinstance(bbox_raw, list) and len(bbox_raw) == 4:
+								recent_saved_bboxes.append(
+									(time.monotonic(), tuple(int(v) for v in bbox_raw))
+								)
 					print(
 						f"Saved extracted standing persons: {len(records)} "
 						f"(raw={len(detections)} kept={len(selection.filtered_detections)} standing={len(selection.detections_to_save)})"
@@ -483,13 +690,14 @@ class WebcamStream:
 			# Don't max out the CPU entirely
 			time.sleep(0.01)
 
-	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False, disable_standing: bool = False):
+	def start_stream(self, max_seconds: Optional[float] = None, headless: bool = False, disable_standing: bool = False, dataset_mode: bool = False):
 		"""Open the camera and start reading frames in a loop.""" 
 		if self._is_streaming:
 			# Prevent duplicate openings/races from multiple API start calls.
 			return
 
 		self.disable_standing = disable_standing
+		self.dataset_mode = bool(dataset_mode)
 		self.last_error = None
 		if disable_standing:
 			self.status_text = ""

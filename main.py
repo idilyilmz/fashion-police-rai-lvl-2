@@ -19,6 +19,20 @@ from src.model.watch import DEFAULT_WATCH_INPUT_DIR, start_watch_in_background
 
 watch_observer = None
 
+
+def _start_watch_service() -> None:
+    global watch_observer
+    if watch_observer is None:
+        watch_observer = start_watch_in_background(DEFAULT_WATCH_INPUT_DIR)
+
+
+def _stop_watch_service() -> None:
+    global watch_observer
+    if watch_observer is not None:
+        watch_observer.stop()
+        watch_observer.join(timeout=5)
+        watch_observer = None
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load model once when the server starts."""
@@ -28,16 +42,15 @@ async def lifespan(app: FastAPI):
     with open("src/model/segmentation/inference_config.yaml") as f:
         config = yaml.safe_load(f)
     load_model(config)
-    watch_observer = start_watch_in_background(DEFAULT_WATCH_INPUT_DIR)
+    _start_watch_service()
+    app.state.pause_watch_for_dataset = _stop_watch_service
+    app.state.resume_watch_after_dataset = _start_watch_service
     
     try:
         yield  # server runs here
     finally:
         shutdown_camera_stream(join_timeout=3.0)
-        if watch_observer is not None:
-            watch_observer.stop()
-            watch_observer.join(timeout=5)
-            watch_observer = None
+        _stop_watch_service()
 
 
 app = FastAPI(lifespan=lifespan)

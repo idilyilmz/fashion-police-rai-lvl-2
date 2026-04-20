@@ -56,8 +56,10 @@ function updateUI(isStreaming) {
         feedPlaceholder.style.display = 'none';
         cameraFeed.style.display = 'block';
         
-        // Point to the stream directly at /camera/start (since it's a GET route now)
-        cameraFeed.src = `${BASE_URL}/camera/start?_t=${Date.now()}`;
+        // Dataset Creation flow: set stream source only once to avoid reconnect loops that hurt tracking stability.
+        if (!cameraFeed.src || !cameraFeed.src.includes('/camera/start?dataset_mode=true')) {
+            cameraFeed.src = `${BASE_URL}/camera/start?dataset_mode=true&_t=${Date.now()}`;
+        }
     } else {
         statusText.textContent = "Offline";
         statusText.className = "status-offline";

@@ -71,12 +71,16 @@ async def predict_work_direction_from_camera(require_surrender_pose: bool = True
 
     try:
         pose_check = check_surrender_pose_from_bytes(image_bytes)
-        if require_surrender_pose and not bool(pose_check.get("has_surrender_pose")):
+        has_capture_pose = bool(
+            pose_check.get("capture_pose_detected")
+            or pose_check.get("has_surrender_pose")
+        )
+        if require_surrender_pose and not has_capture_pose:
             return JSONResponse(
                 {
                     "status": "waiting_for_pose",
                     "waiting_for_pose": True,
-                    "detail": "Surrender pose not detected. Raise both hands next to your head and hold still.",
+                    "detail": "Capture pose not detected. Use surrender pose (hands up) or photo pose (standing straight with hands down).",
                     "pose_check": pose_check,
                 }
             )
@@ -118,9 +122,14 @@ async def work_direction_pose_status():
 
     pose_check = check_surrender_pose_from_bytes(buffer.tobytes())
     has_surrender_pose = bool(pose_check.get("has_surrender_pose"))
+    has_capture_pose = bool(
+        pose_check.get("capture_pose_detected")
+        or has_surrender_pose
+    )
 
     return {
-        "waiting_for_pose": not has_surrender_pose,
+        "waiting_for_pose": not has_capture_pose,
+        "has_capture_pose": has_capture_pose,
         "has_surrender_pose": has_surrender_pose,
         "pose_check": pose_check,
     }
