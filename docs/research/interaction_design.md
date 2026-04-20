@@ -20,11 +20,21 @@ Welke interface methode werkt het beste voor het maken van een foto voor het cla
 2. Wordt gesture control goed gebruikt door gebruikers? (Observaties)
 3. Wordt touch screen control goed gebruikt door gebruikers? (Observaties)
 4. Worden fysieke knoppen goed gebruikt door gebruikers? (Observaties)
-5. Welke methode werk het beste voor de applicatie? (Observaties/Enquête)
+5. Welke methode werk het beste voor de applicatie? (Observaties)
 
 ### Welke interface methode zijn bruikbaar voor de applicatie?
 
+De manieren van interacteren met het systeem moeten aansluiten bij de behoefte van de gebruikers van het systeem (Admin, 2025). Bij dit project moet dat zijn:
 
+- Een trigger voor het maken van een foto.
+- De mogelijkheid voor de gebruiker om afstand te nemen van de camera van het systeem
+- **Eventueel** een manier om het systeem te verbeteren op de classificatie die gemaakt is.
+
+De methodes gekozen voor dit onderzoek zijn:
+
+- Gesture control
+- Touch screen control
+- Fysieke knoppen
 
 ### Is gesture control een goede manier van interacteren met het systeem?
 
@@ -54,4 +64,4 @@ Dus, is touch screen een goede manier van interacteren met het systeem? Momentee
 
 ## Bronvermelding
 
-[Voeg hier de gebruikte bronnen toe in APA-format of het gewenste citaatformat]
+Admin. (2025, November 11). A practical guide to interaction model design. MLTech Soft. <https://mltechsoft.com/blog/practical-guide-interaction-model-design/>
