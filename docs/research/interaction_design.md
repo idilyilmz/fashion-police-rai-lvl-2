@@ -1,4 +1,4 @@
-# Onderzoeksverslag
+# Onderzoeksverslag - Interface methode
 
 ## Inleiding
 
