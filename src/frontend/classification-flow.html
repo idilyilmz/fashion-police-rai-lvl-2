@@ -34,25 +34,29 @@
             </div>
 
             <div class="error camera-message" id="error" style="display: none;"></div>
-            <div class="loading camera-message" id="loading" style="display: none;">Running segmentation, please wait...</div>
+            <div class="loading-overlay" id="loading" style="display: none;" aria-live="polite" aria-busy="true">
+                <div class="spinner" aria-hidden="true"></div>
+                <div class="loading-text">Running segmentation, please wait...</div>
+            </div>
         </section>
 
         <section class="classification-results-area">
+            <button id="backToCaptureBtn" class="results-back-button upload-button" type="button">Back</button>
             <div class="results" id="results" style="display: none;">
-            <div class="result-card">
-                <h3>Original Snapshot</h3>
-                <img id="originalImage" src="" alt="Original Snapshot">
-            </div>
-            <div class="result-card">
-                <h3>Segmentation Mask</h3>
-                <img id="maskImage" src="" alt="Mask">
-                <a class="download-link" id="downloadMask" download="mask.png">Download mask</a>
-            </div>
-            <div class="result-card">
-                <h3>Overlay</h3>
-                <img id="overlayImage" src="" alt="Overlay">
-                <a class="download-link" id="downloadOverlay" download="overlay.png">Download overlay</a>
-            </div>
+                <div class="result-card">
+                    <h3>Original Snapshot</h3>
+                    <img id="originalImage" src="" alt="Original Snapshot">
+                </div>
+                <div class="result-card">
+                    <h3>Segmentation Mask</h3>
+                    <img id="maskImage" src="" alt="Mask">
+                    <a class="download-link" id="downloadMask" download="mask.png">Download mask</a>
+                </div>
+                <div class="result-card">
+                    <h3>Overlay</h3>
+                    <img id="overlayImage" src="" alt="Overlay">
+                    <a class="download-link" id="downloadOverlay" download="overlay.png">Download overlay</a>
+                </div>
             </div>
 
             <!-- Segmentation Legend -->

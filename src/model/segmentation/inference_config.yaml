@@ -1,5 +1,5 @@
 inference:
-  checkpoint: checkpoints/segmentation_model/best_model_20260316_183413.pth
+  checkpoint: checkpoints/segmentation_model/segmentation_model/yolo26l-seg/run 1 14 april/weights/best.pt
   input_size: [512, 512]
   normalize_mean: [0.485, 0.456, 0.406]
   normalize_std: [0.229, 0.224, 0.225]
