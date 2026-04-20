@@ -7,9 +7,33 @@ const feedPlaceholder = document.getElementById('feedPlaceholder');
 const cameraFeed = document.getElementById('cameraFeed');
 const loadingDiv = document.getElementById('loading');
 const resultsDiv = document.getElementById('results');
+const backToCaptureBtn = document.getElementById('backToCaptureBtn');
 
 // Use current origin, useful if hosted
 const BASE_URL = window.location.origin;
+const RESULTS_AUTO_RETURN_MS = 20_000;
+
+let resultsAutoReturnTimer = null;
+
+function cancelResultsAutoReturn() {
+    if (resultsAutoReturnTimer !== null) {
+        clearTimeout(resultsAutoReturnTimer);
+        resultsAutoReturnTimer = null;
+    }
+}
+
+function returnToCaptureView() {
+    cancelResultsAutoReturn();
+    document.body.classList.remove('results-open');
+    resultsDiv.style.display = 'none';
+}
+
+function scheduleResultsAutoReturn() {
+    cancelResultsAutoReturn();
+    resultsAutoReturnTimer = setTimeout(() => {
+        returnToCaptureView();
+    }, RESULTS_AUTO_RETURN_MS);
+}
 
 async function checkStatus() {
     try {
@@ -24,6 +48,7 @@ async function checkStatus() {
 
 async function startStream() {
     errorDiv.style.display = 'none';
+    returnToCaptureView();
     // The stream is started by setting the image src to /camera/start.
     // We skip a separate fetch call to avoid opening a second stream connection.
     updateUI(true);
@@ -70,6 +95,7 @@ function updateUI(isStreaming) {
         startBtn.disabled = false;
         stopBtn.disabled = true;
         snapshotBtn.disabled = true;
+        returnToCaptureView();
 
         feedPlaceholder.style.display = 'flex';
         cameraFeed.style.display = 'none';
@@ -88,7 +114,8 @@ function showError(message) {
 // Segmentation flow
 async function takePictureAndSegment() {
     snapshotBtn.disabled = true;
-    loadingDiv.style.display = "block";
+    returnToCaptureView();
+    loadingDiv.style.display = "flex";
     resultsDiv.style.display = "none";
     errorDiv.style.display = "none";
 
@@ -139,6 +166,8 @@ async function takePictureAndSegment() {
         document.getElementById("downloadOverlay").href = overlaySrc;
 
         resultsDiv.style.display = "flex";
+        document.body.classList.add('results-open');
+        scheduleResultsAutoReturn();
     } catch (err) {
         console.error(err);
         document.getElementById("error").textContent = `Error: ${err.message}`;
@@ -155,6 +184,7 @@ startBtn.addEventListener('click', startStream);
 stopBtn.addEventListener('click', stopStream);
 snapshotBtn.addEventListener('click', takePictureAndSegment);
 cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking video also take a photo!
+backToCaptureBtn.addEventListener('click', returnToCaptureView);
 
 document.addEventListener('keydown', (event) => {
     const isDeveloperShortcut = event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'd';

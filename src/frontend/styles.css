@@ -411,8 +411,92 @@ body.classification-fullscreen .capture-controls {
     bottom: 72px;
 }
 
+.loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    background: rgba(4, 6, 11, 0.58);
+    backdrop-filter: blur(4px);
+}
+
+.spinner {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    border: 10px solid rgba(255, 255, 255, 0.14);
+    border-top-color: #56a1ff;
+    border-right-color: #ff5d6c;
+    animation: spin 0.9s linear infinite;
+    box-shadow: 0 0 34px rgba(86, 161, 255, 0.22);
+}
+
+.loading-text {
+    color: #e8efff;
+    font-size: 1.05rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .classification-results-area {
     padding: 26px 20px 36px;
+}
+
+.results-back-button {
+    display: none;
+}
+
+body.classification-fullscreen.results-open .classification-results-area {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 20px;
+    background:
+        radial-gradient(circle at 20% 20%, rgba(29, 125, 255, 0.12), transparent 35%),
+        radial-gradient(circle at 80% 15%, rgba(255, 44, 70, 0.12), transparent 33%),
+        linear-gradient(145deg, #05070d 0%, #090c14 50%, #05060a 100%);
+    overflow: auto;
+}
+
+body.classification-fullscreen.results-open .results-back-button {
+    display: inline-block;
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 22;
+    padding: 10px 14px;
+}
+
+body.classification-fullscreen.results-open .results {
+    width: 100%;
+    min-height: 100%;
+    align-items: center;
+}
+
+body.classification-fullscreen.results-open .result-card {
+    flex: 1 1 320px;
+    max-width: none;
+}
+
+body.classification-fullscreen.results-open .legend {
+    margin-top: 24px;
 }
 
 .work-direction-card {
@@ -564,6 +648,21 @@ body.classification-fullscreen .capture-controls {
     body.classification-fullscreen .upload-button {
         padding: 10px 14px;
         font-size: 0.92rem;
+    }
+
+    .spinner {
+        width: 70px;
+        height: 70px;
+        border-width: 9px;
+    }
+
+    body.classification-fullscreen.results-open .classification-results-area {
+        padding: 14px;
+    }
+
+    body.classification-fullscreen.results-open .results-back-button {
+        top: 10px;
+        right: 10px;
     }
 
     .camera-message.error {
