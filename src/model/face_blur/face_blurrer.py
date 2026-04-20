@@ -334,6 +334,7 @@ class WebcamStream:
 		self.preferred_width = 640
 		self.preferred_height = 480
 		self.dataset_mode = False
+		self.run_stop_face_verification = False
 
 	def _release_capture_locked(self):
 		if self.capture is not None:
@@ -527,14 +528,18 @@ class WebcamStream:
 					print(f"Sample approved: standing confirmed by {STRICT_CONFIRMATION_MIN_POSITIVES}/{STRICT_CONFIRMATION_WINDOW_SIZE} strict window check.")
 
 					frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-					detections = detect_people_with_yolo(
-						frame=frame_rgb,
-						model_name=POSE_STANDING_MODEL_NAME,
-						confidence=POSE_STANDING_DETECTION_CONFIDENCE,
-						device=POSE_STANDING_DEVICE,
-						use_tracking=True,
-						include_keypoints=True,
-					)
+					try:
+						detections = detect_people_with_yolo(
+							frame=frame_rgb,
+							model_name=POSE_STANDING_MODEL_NAME,
+							confidence=POSE_STANDING_DETECTION_CONFIDENCE,
+							device=POSE_STANDING_DEVICE,
+							use_tracking=True,
+							include_keypoints=True,
+						)
+					except Exception as exc:
+						print(f"Dataset detection failed, skipping sample: {exc}")
+						detections = []
 					selection = select_person_detections_for_save(
 						detections=detections,
 						frame_shape=frame_rgb.shape,
@@ -828,8 +833,8 @@ class WebcamStream:
 			cv2.destroyAllWindows()
 		except Exception:
 			pass
-		# Only run verification when running on the main thread
-		if threading.current_thread() is threading.main_thread():
+		# Optional expensive verification, disabled for normal API server shutdown.
+		if self.run_stop_face_verification and threading.current_thread() is threading.main_thread():
 			verify_no_faces_recognized(self.model)
 
 if __name__ == "__main__":
