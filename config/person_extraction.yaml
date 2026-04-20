@@ -14,7 +14,7 @@ video_start_second: 0
 overlap_iou_threshold: 0.05
 sample_cooldown_seconds: 0
 standing_only: true
-standing_eval_interval_frames: 3
+standing_eval_interval_frames: 2
 standing_keypoint_confidence: 0.25
 standing_min_leg_angle_deg: 130.0
 standing_min_body_height_ratio: 0.45
