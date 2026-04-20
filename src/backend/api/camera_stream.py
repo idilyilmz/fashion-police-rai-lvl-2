@@ -1,7 +1,7 @@
 import cv2
 import threading
 import asyncio
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Response, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from src.model.face_blur.face_blurrer import WebcamStream
@@ -15,6 +15,29 @@ router = APIRouter(prefix="/camera", tags=["camera"])
 webcam_stream = None
 _bg_thread = None
 _stream_lock = threading.RLock()
+_watch_paused_for_dataset = False
+
+
+def _pause_watch_for_dataset_capture(request: Request) -> None:
+    global _watch_paused_for_dataset
+    if _watch_paused_for_dataset:
+        return
+
+    pause_watch = getattr(request.app.state, "pause_watch_for_dataset", None)
+    if callable(pause_watch):
+        pause_watch()
+        _watch_paused_for_dataset = True
+
+
+def _resume_watch_after_dataset_capture(request: Request) -> None:
+    global _watch_paused_for_dataset
+    if not _watch_paused_for_dataset:
+        return
+
+    resume_watch = getattr(request.app.state, "resume_watch_after_dataset", None)
+    if callable(resume_watch):
+        resume_watch()
+    _watch_paused_for_dataset = False
 
 
 def shutdown_camera_stream(join_timeout: float = 3.0) -> bool:
@@ -40,13 +63,25 @@ def shutdown_camera_stream(join_timeout: float = 3.0) -> bool:
 
 @router.get("/start")
 async def start_stream(
+    request: Request,
     disable_standing: bool = False,
+    dataset_mode: bool = False,
     work_direction_overlay: bool = False,
     clothing_infer_every_n: int = 8,
     clothing_live_imgsz: int = 512,
     clothing_max_det: int = 8,
 ):
     global webcam_stream, _bg_thread
+
+    # Backward-compatible dataset mode detection for cached frontend bundles.
+    referer = (request.headers.get("referer") or "").lower()
+    auto_dataset_mode = ("/camera.html" in referer) or referer.endswith("/camera")
+    dataset_mode = bool(dataset_mode or auto_dataset_mode)
+
+    if dataset_mode:
+        _pause_watch_for_dataset_capture(request)
+    else:
+        _resume_watch_after_dataset_capture(request)
 
     with _stream_lock:
         # Only instantiate once
@@ -55,17 +90,26 @@ async def start_stream(
 
         # If stream is running, restart only if the requested mode changed.
         if _bg_thread is not None and _bg_thread.is_alive():
-            if getattr(webcam_stream, "disable_standing", False) != disable_standing:
+            mode_changed = (
+                getattr(webcam_stream, "disable_standing", False) != disable_standing
+                or getattr(webcam_stream, "dataset_mode", False) != dataset_mode
+            )
+            if mode_changed:
                 shutdown_camera_stream(join_timeout=3.0)
 
         # Start native loop only when no active background camera thread exists.
         if _bg_thread is None or not _bg_thread.is_alive():
             webcam_stream.stop_requested = False
             webcam_stream.disable_standing = disable_standing
+            webcam_stream.dataset_mode = dataset_mode
             webcam_stream.last_error = None
             _bg_thread = threading.Thread(
                 target=webcam_stream.start_stream,
-                kwargs={"headless": True, "disable_standing": disable_standing},
+                kwargs={
+                    "headless": True,
+                    "disable_standing": disable_standing,
+                    "dataset_mode": dataset_mode,
+                },
                 daemon=True,
             )
             _bg_thread.start()
@@ -138,13 +182,15 @@ async def start_stream(
     return StreamingResponse(frame_generator(), media_type="multipart/x-mixed-replace; boundary=frame")
 
 @router.post("/stop")
-async def stop_stream():
+async def stop_stream(request: Request):
     global webcam_stream, _bg_thread
     with _stream_lock:
         if webcam_stream is None or webcam_stream.stop_requested:
+            _resume_watch_after_dataset_capture(request)
             return JSONResponse(status_code=400, content={"message": "Stream is not running", "is_streaming": False})
 
     shutdown_camera_stream(join_timeout=3.0)
+    _resume_watch_after_dataset_capture(request)
     return {"message": "Stream stopped successfully", "is_streaming": False}
 
 @router.get("/status")

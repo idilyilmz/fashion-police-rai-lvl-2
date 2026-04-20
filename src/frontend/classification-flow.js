@@ -60,7 +60,7 @@ function updateUI(isStreaming) {
         feedPlaceholder.style.display = 'none';
         cameraFeed.style.display = 'block';
         
-        // Only set the stream source once to avoid reopening the stream on each status poll.
+        // Classification flow should not run dataset capture checks.
         if (!cameraFeed.src || !cameraFeed.src.includes('/camera/start?disable_standing=true')) {
             cameraFeed.src = `${BASE_URL}/camera/start?disable_standing=true&_t=${Date.now()}`;
         }
