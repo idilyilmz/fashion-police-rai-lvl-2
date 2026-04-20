@@ -59,6 +59,10 @@ DATASET_DUPLICATE_IOU_THRESHOLD = 0.45
 DATASET_DUPLICATE_COOLDOWN_SECONDS = 35.0
 DATASET_DUPLICATE_CENTER_DISTANCE_RATIO = 0.14
 DATASET_DUPLICATE_AREA_RATIO_DELTA = 0.45
+DATASET_MIN_BBOX_WIDTH_RATIO = 0.14
+DATASET_MIN_BBOX_HEIGHT_RATIO = 0.38
+DATASET_MIN_BBOX_WIDTH_PX = 150
+DATASET_MIN_BBOX_HEIGHT_PX = 300
 
 DATASET_CREATION_RUNS_FOLDER = "dataset_creation_runs"
 
@@ -266,6 +270,31 @@ def _is_recent_duplicate_bbox(
 		):
 			return True
 	return False
+
+
+def _filter_detections_by_min_bbox_size(
+	detections: list[dict[str, object]],
+	frame_shape: tuple[int, ...],
+	min_width_ratio: float,
+	min_height_ratio: float,
+	min_width_px: int,
+	min_height_px: int,
+) -> list[dict[str, object]]:
+	frame_h, frame_w = frame_shape[:2]
+	required_w = max(int(frame_w * min_width_ratio), int(min_width_px))
+	required_h = max(int(frame_h * min_height_ratio), int(min_height_px))
+
+	filtered: list[dict[str, object]] = []
+	for det in detections:
+		bbox_raw = det.get("bbox")
+		if bbox_raw is None or len(bbox_raw) != 4:
+			continue
+		x1, y1, x2, y2 = [int(v) for v in bbox_raw]
+		if (x2 - x1) < required_w or (y2 - y1) < required_h:
+			continue
+		filtered.append(det)
+
+	return filtered
 
 
 def _compose_frame_with_info_panel(
@@ -554,6 +583,15 @@ class WebcamStream:
 						# Keep dataset capture working by using filtered person boxes.
 						detections_to_crop = list(selection.filtered_detections)
 					if self.dataset_mode and detections_to_crop:
+						detections_to_crop = _filter_detections_by_min_bbox_size(
+							detections=detections_to_crop,
+							frame_shape=frame_rgb.shape,
+							min_width_ratio=DATASET_MIN_BBOX_WIDTH_RATIO,
+							min_height_ratio=DATASET_MIN_BBOX_HEIGHT_RATIO,
+							min_width_px=DATASET_MIN_BBOX_WIDTH_PX,
+							min_height_px=DATASET_MIN_BBOX_HEIGHT_PX,
+						)
+					if self.dataset_mode and detections_to_crop:
 						now_for_dedupe = time.monotonic()
 						# Expire old entries first.
 						while recent_saved_bboxes and (
@@ -611,7 +649,15 @@ class WebcamStream:
 					)
 					if self.dataset_mode and len(records) == 0:
 						fallback_samples: list[PersonSample] = []
-						fallback_detection = _select_primary_detection(selection.filtered_detections, frame_rgb.shape)
+						fallback_candidates = _filter_detections_by_min_bbox_size(
+							detections=selection.filtered_detections,
+							frame_shape=frame_rgb.shape,
+							min_width_ratio=DATASET_MIN_BBOX_WIDTH_RATIO,
+							min_height_ratio=DATASET_MIN_BBOX_HEIGHT_RATIO,
+							min_width_px=DATASET_MIN_BBOX_WIDTH_PX,
+							min_height_px=DATASET_MIN_BBOX_HEIGHT_PX,
+						)
+						fallback_detection = _select_primary_detection(fallback_candidates, frame_rgb.shape)
 						if fallback_detection is not None:
 							fallback_bbox_raw = fallback_detection.get("bbox")
 							if fallback_bbox_raw is not None and len(fallback_bbox_raw) == 4:
