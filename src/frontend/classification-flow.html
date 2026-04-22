@@ -29,7 +29,17 @@
 
             <div class="camera-controls-overlay camera-controls-bottom">
                 <div class="capture-controls" style="text-align: center; margin-top: 15px;">
-                    <button id="snapshotBtn" class="upload-button" disabled style="background-color: #3b82f6;">Take Picture & Segment</button>
+                    <button id="snapshotBtn" class="bean-keyboard-trigger" disabled aria-label="Take picture by pressing the red right keyboard button or W">
+                        <span class="bean-keyboard" aria-hidden="true">
+                            <span class="bean-key key-top-left"></span>
+                            <span class="bean-key key-bottom-left"></span>
+                            <span class="bean-key key-center"></span>
+                            <span class="bean-key key-right key-capture"></span>
+                        </span>
+                    </button>
+                    <p class="capture-hint">
+                        Hit the red button or the "W" key to take a picture.
+                    </p>
                 </div>
             </div>
 

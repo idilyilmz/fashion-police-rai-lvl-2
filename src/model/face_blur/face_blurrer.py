@@ -1,4 +1,4 @@
-import threading
+﻿import threading
 from datetime import date, datetime, timezone
 from collections import deque
 
@@ -39,36 +39,8 @@ from src.model.utils.person_extraction import (
 	persist_person_samples,
 )
 # ========== Frame filtering configuration ==========
-<<<<<<< HEAD
-# Strict confirmation: Requires multiple frames in a row to confirm standing (reduces false positives).
-# These are tunable parameters - adjust for your use case:
-STRICT_CONFIRMATION_WINDOW_SIZE = 4  # Keep last 4 strict evaluations
-STRICT_CONFIRMATION_MIN_POSITIVES = 2  # Need 2/4 to be "standing" to save (more lenient = 2/4, stricter = 3/4)
-STRICT_EVALUATION_INTERVAL_SECONDS = 0.25  # Check strict mode every 250ms
-POSE_EVALUATION_INTERVAL_SECONDS = 0.25  # Run pose inference at most every 250ms unless forced by sampling.
-SAVE_INTERVAL_SECONDS = 1.0  # Sample frames every 1 second
-SAVE_ALL_SAMPLED_FRAMES_FOR_REVIEW = False  # Disable to save disk space (set True for debugging)
-REVIEW_OUTPUT_DIR = "face_blur_review_frames"
-POSE_STANDING_MODEL_NAME = "yolo11n-pose.pt"
-POSE_STANDING_DETECTION_CONFIDENCE = 0.25
-POSE_STANDING_DEVICE = "cpu"
-PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD = 0.30
-DRAW_POSE_DEBUG_OVERLAY = True
-POSE_DEBUG_OVERLAY_INTERVAL_FRAMES = 3
-POSE_DEBUG_KEYPOINT_CONFIDENCE = 0.20
-INFO_PANEL_HEIGHT_PX = 78
-DATASET_DUPLICATE_IOU_THRESHOLD = 0.45
-DATASET_DUPLICATE_COOLDOWN_SECONDS = 35.0
-DATASET_DUPLICATE_CENTER_DISTANCE_RATIO = 0.14
-DATASET_DUPLICATE_AREA_RATIO_DELTA = 0.45
-DATASET_MIN_BBOX_WIDTH_RATIO = 0.14
-DATASET_MIN_BBOX_HEIGHT_RATIO = 0.38
-DATASET_MIN_BBOX_WIDTH_PX = 150
-DATASET_MIN_BBOX_HEIGHT_PX = 300
-=======
 # Runtime tuning comes from config/camera_person_extraction.yaml.
 # Keep only minimal safety fallbacks in _load_camera_runtime_config.
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 
 DATASET_CREATION_RUNS_FOLDER = "dataset_creation_runs"
 DEFAULT_CAMERA_CONFIG_PATH = project_root / "config" / "camera_person_extraction.yaml"
@@ -360,11 +332,8 @@ def _is_recent_duplicate_bbox(
 	now_monotonic: float,
 	cooldown_seconds: float,
 	iou_threshold: float,
-<<<<<<< HEAD
-=======
 	center_distance_ratio_threshold: float,
 	area_ratio_delta_threshold: float,
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 	frame_shape: tuple[int, ...],
 ) -> bool:
 	frame_h, frame_w = frame_shape[:2]
@@ -391,13 +360,8 @@ def _is_recent_duplicate_bbox(
 		if _bbox_iou(bbox, saved_bbox) >= iou_threshold:
 			return True
 		if (
-<<<<<<< HEAD
-			center_dist_ratio <= DATASET_DUPLICATE_CENTER_DISTANCE_RATIO
-			and area_ratio_delta <= DATASET_DUPLICATE_AREA_RATIO_DELTA
-=======
 			center_dist_ratio <= center_distance_ratio_threshold
 			and area_ratio_delta <= area_ratio_delta_threshold
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 		):
 			return True
 	return False
@@ -495,10 +459,7 @@ class WebcamStream:
 		self.preferred_height = 480
 		self.dataset_mode = False
 		self.run_stop_face_verification = False
-<<<<<<< HEAD
-=======
 		self.runtime_config = _load_camera_runtime_config()
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 
 	def _release_capture_locked(self):
 		if self.capture is not None:
@@ -604,30 +565,6 @@ class WebcamStream:
 		recent_saved_bboxes: deque[tuple[float, tuple[int, int, int, int]]] = deque(maxlen=128)
 		if self.dataset_mode:
 			selection_config = PersonDatasetSelectionConfig(
-<<<<<<< HEAD
-				min_detection_width=96,
-				min_detection_height=170,
-				min_stable_frames_before_save=1,
-				track_timeout_seconds=30.0,
-				overlap_iou_threshold=PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD,
-				# Global standing gate already controls should_save; avoid second-pass false negatives.
-				standing_only=False,
-				standing_keypoint_confidence=0.25,
-				standing_min_leg_angle_deg=130.0,
-				standing_min_body_height_ratio=0.45,
-			)
-		else:
-			selection_config = PersonDatasetSelectionConfig(
-				min_detection_width=140,
-				min_detection_height=220,
-				min_stable_frames_before_save=8,
-				track_timeout_seconds=30.0,
-				overlap_iou_threshold=PERSON_EXTRACTION_OVERLAP_IOU_THRESHOLD,
-				standing_only=True,
-				standing_keypoint_confidence=0.25,
-				standing_min_leg_angle_deg=130.0,
-				standing_min_body_height_ratio=0.45,
-=======
 				min_detection_width=int(cfg["min_detection_width"]),
 				min_detection_height=int(cfg["min_detection_height"]),
 				min_stable_frames_before_save=int(cfg["min_stable_frames_before_save"]),
@@ -650,7 +587,6 @@ class WebcamStream:
 				standing_keypoint_confidence=float(cfg["standing_keypoint_confidence"]),
 				standing_min_leg_angle_deg=float(cfg["standing_min_leg_angle_deg"]),
 				standing_min_body_height_ratio=float(cfg["standing_min_body_height_ratio"]),
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 			)
 		pose_evaluator = TimedStandingPoseEvaluator(
 			filter_config=PoseStandingFilterConfig(
@@ -747,15 +683,9 @@ class WebcamStream:
 					try:
 						detections = detect_people_with_yolo(
 							frame=frame_rgb,
-<<<<<<< HEAD
-							model_name=POSE_STANDING_MODEL_NAME,
-							confidence=POSE_STANDING_DETECTION_CONFIDENCE,
-							device=POSE_STANDING_DEVICE,
-=======
 							model_name=str(cfg["model"]),
 							confidence=float(cfg["conf"]),
 							device=cfg["device"],
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 							use_tracking=True,
 							include_keypoints=True,
 						)
@@ -779,28 +709,17 @@ class WebcamStream:
 						detections_to_crop = _filter_detections_by_min_bbox_size(
 							detections=detections_to_crop,
 							frame_shape=frame_rgb.shape,
-<<<<<<< HEAD
-							min_width_ratio=DATASET_MIN_BBOX_WIDTH_RATIO,
-							min_height_ratio=DATASET_MIN_BBOX_HEIGHT_RATIO,
-							min_width_px=DATASET_MIN_BBOX_WIDTH_PX,
-							min_height_px=DATASET_MIN_BBOX_HEIGHT_PX,
-=======
 							min_width_ratio=float(cfg["dataset_min_bbox_width_ratio"]),
 							min_height_ratio=float(cfg["dataset_min_bbox_height_ratio"]),
 							min_width_px=int(cfg["dataset_min_bbox_width_px"]),
 							min_height_px=int(cfg["dataset_min_bbox_height_px"]),
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 						)
 					if self.dataset_mode and detections_to_crop:
 						now_for_dedupe = time.monotonic()
 						# Expire old entries first.
 						while recent_saved_bboxes and (
 							now_for_dedupe - recent_saved_bboxes[0][0]
-<<<<<<< HEAD
-						) > DATASET_DUPLICATE_COOLDOWN_SECONDS:
-=======
 						) > float(cfg["dataset_duplicate_cooldown_seconds"]):
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 							recent_saved_bboxes.popleft()
 
 						filtered_to_crop: list[dict[str, object]] = []
@@ -813,15 +732,10 @@ class WebcamStream:
 								bbox=bbox,
 								recent_saved_bboxes=recent_saved_bboxes,
 								now_monotonic=now_for_dedupe,
-<<<<<<< HEAD
-								cooldown_seconds=DATASET_DUPLICATE_COOLDOWN_SECONDS,
-								iou_threshold=DATASET_DUPLICATE_IOU_THRESHOLD,
-=======
 								cooldown_seconds=float(cfg["dataset_duplicate_cooldown_seconds"]),
 								iou_threshold=float(cfg["dataset_duplicate_iou_threshold"]),
 								center_distance_ratio_threshold=float(cfg["dataset_duplicate_center_distance_ratio"]),
 								area_ratio_delta_threshold=float(cfg["dataset_duplicate_area_ratio_delta"]),
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 								frame_shape=frame_rgb.shape,
 							):
 								continue
@@ -863,17 +777,10 @@ class WebcamStream:
 						fallback_candidates = _filter_detections_by_min_bbox_size(
 							detections=selection.filtered_detections,
 							frame_shape=frame_rgb.shape,
-<<<<<<< HEAD
-							min_width_ratio=DATASET_MIN_BBOX_WIDTH_RATIO,
-							min_height_ratio=DATASET_MIN_BBOX_HEIGHT_RATIO,
-							min_width_px=DATASET_MIN_BBOX_WIDTH_PX,
-							min_height_px=DATASET_MIN_BBOX_HEIGHT_PX,
-=======
 							min_width_ratio=float(cfg["dataset_min_bbox_width_ratio"]),
 							min_height_ratio=float(cfg["dataset_min_bbox_height_ratio"]),
 							min_width_px=int(cfg["dataset_min_bbox_width_px"]),
 							min_height_px=int(cfg["dataset_min_bbox_height_px"]),
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 						)
 						fallback_detection = _select_primary_detection(fallback_candidates, frame_rgb.shape)
 						if fallback_detection is not None:
@@ -885,15 +792,10 @@ class WebcamStream:
 									bbox=fallback_bbox,
 									recent_saved_bboxes=recent_saved_bboxes,
 									now_monotonic=now_for_fallback,
-<<<<<<< HEAD
-									cooldown_seconds=DATASET_DUPLICATE_COOLDOWN_SECONDS,
-									iou_threshold=DATASET_DUPLICATE_IOU_THRESHOLD,
-=======
 									cooldown_seconds=float(cfg["dataset_duplicate_cooldown_seconds"]),
 									iou_threshold=float(cfg["dataset_duplicate_iou_threshold"]),
 									center_distance_ratio_threshold=float(cfg["dataset_duplicate_center_distance_ratio"]),
 									area_ratio_delta_threshold=float(cfg["dataset_duplicate_area_ratio_delta"]),
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 									frame_shape=frame_rgb.shape,
 								):
 									fallback_detection = None
@@ -991,12 +893,9 @@ class WebcamStream:
 			# Prevent duplicate openings/races from multiple API start calls.
 			return
 
-<<<<<<< HEAD
-=======
 		self.runtime_config = _load_camera_runtime_config()
 		cfg = self.runtime_config
 
->>>>>>> 7db7da890ff937407b9e82fb41facb52a9b6fb1f
 		self.disable_standing = disable_standing
 		self.dataset_mode = bool(dataset_mode)
 		self.last_error = None
