@@ -4,62 +4,77 @@ Auteur: Idil Yilmaz
 
 ## 1. Aanleiding en context
 
-## 1.1 Waarom dit onderwerp?
+### 1.1 Waarom dit onderwerp?
 
-## 1.2 Context van het project
+### 1.2 Context van het project
 
-## 1.3 Huidige situatie van de CI/CD-pipeline
+### 1.3 Huidige situatie van de CI/CD-pipeline
 
-## 1.4 Probleemstelling
+### 1.4 Probleemstelling
 
 ## 2. Onderzoeksvraag en deelvragen
 
-### 2.1 Hoofdvraag
+### Hoofdvraag / onderzoeksvraag
 
-*Hoe kan de kwaliteit van segmentatiemodellen in het fashion-police project automatisch worden gevalideerd in de GitLab CI/CD-pipeline*
+Hoe kan de kwaliteit van segmentatiemodellen in het fashion-police project automatisch worden gevalideerd in de GitLab CI/CD-pipeline.
 
-### 2.2 Deelvragen
+### Deelvragen
 
-De hoofdvraag wordt beantwoord in zes deelvragen. De eerste drie zijn
-contextueel en leggen de begrippen uit de hoofdvraag vast. De laatste
-drie zijn sturend en leiden tot een concreet advies, ontwerp en
-implementatie. Samen dekken ze de vier BoKSA-leeruitkomsten voor AI
-Engineer.
+*Analyse*
 
-#### Deelvragen 1 t/m 3 — Context en Analyse
+1. Wat is het fashion-police project?
+2. Wat zijn segmentatiemodellen?
+3. Wat is een CI/CD-pipeline?
 
-Deze deelvragen richten zich op het verkennen van het probleemgebied en
-sluiten aan bij de leeruitkomst **Analyseren**.
+*Advies*
 
-**Deelvraag 1.** Wat is het fashion-police project?
+4. Welk segmentatiemodel past het best bij het fashion-police project?
 
-**Deelvraag 2.** Wat zijn segmentatiemodellen?
-DeepLabV3 en YoloW model uitleggen
+*Ontwerpen*
 
-**Deelvraag 3.** Wat is een CI/CD-pipeline?
+5. Hoe ziet een automatische validatiestap in de GitLab CI/CD-pipeline eruit?
 
-#### Deelvraag 4 — Advies
+*Realiseren*
 
-Deze deelvraag vertaalt de analyse naar een onderbouwde keuze en sluit
-aan bij de leeruitkomst **Adviseren**.
+6. Voldoet het huidige segmentatiemodel aan de vastgestelde kwaliteitseis?
 
-**Deelvraag 4.** Welk segmentatiemodel past het best bij het fashion-police project?
+## 3. Het fashion-police project (deelvraag 1 - analyseren)
 
-#### Deelvraag 5 — Ontwerp
+### 3.1 Lectoraten en studiecontext 
 
-Deze deelvraag vertaalt het advies naar een concreet technisch ontwerp en
-sluit aan bij de leeruitkomst **Ontwerpen**.
+Het fashion-police project is een groepsopdracht binnen de studio Responsible AI (HBO-ICT, HvA). Deze opdracht komt voort uit een samenwerking tussen twee HvA-lectoraten: Responsible IT en Fashion Research & Technology.
 
-**Deelvraag 5.** Hoe ziet een automatische validatiestap in de GitLab CI/CD-pipeline eruit?
+Responsible IT onderzoekt hoe digitale technologie op een verantwoorde en ethische bewuste manier ontwikkeld kan worden. Terwijl Fashion Research & Technologie zich richt op de rol van data en technologie in de modeketen.
 
-#### Deelvraag 6 — Realisatie
+Yuri Westplan is een designer en onderzoeker bij Responsible IT en treedt op als opdrachtgever. 
 
-Deze deelvraag toetst het ontwerp in de praktijk en sluit aan bij de
-leeruitkomst **Realiseren**.
+### 3.2 Aanleiding
 
-**Deelvraag 6.** Voldoet het huidige segmentatiemodel aan de vastgestelde kwaliteitseis?
+Er zijn veel meer AI-survaillancesystemen in openbare ruimtes. De aanleiding ligt precies hierin. Zulke systemen analyseren camerabeelden live en delen mensen automatisch in categorieën. Denk bijvoorbeeld aan gezichtsherkenning of gedragsanalyse. Dit zijn systemen die weinig mensenlijk ingrijpen vereisen en toezicht automatiseren. Hierdoor zijn ze aantrekkelijk voor overheden en bedrijven. Daarnaast is het vaak onduidelijk voor buitenstaanders welke aannames, fouten en vooroordelen er in deze modellen meespelen.
 
-## 2.3 Koppeling met BoKSA-leeruitkomsten
+Het lectoraat Responsible IT ziet dit als een maatschappelijk vraagstuk dat om kritische reflectie vraagt. Niet alleen in theorie maar juist via praktische ervaring met de technologie zelf. 
+
+Methodologish volgt het project het principe van Critical Making. Dit betekend dat problematische technologie nagebouwd wordt om de verborgen aannames aan het licht te brengen. Daarnaast wordt in iedere iteratie getest met de doelgroep jongeren tot 23 jaar. 
+
+### 3.3 Opdracht
+
+De opdracht luidt: ontwerp en bouw een AI-installatie die HvA-studenten classificeert op basis van hun kledingkeuze. De uitdaging is om op basis van gedetecteerde kledingstukken te voorspellen van welke opleiding een student afkomstig is.
+
+Er wordt verwacht dat de resulterende installatie interaftief is. Daarnaast zal het survaillancesysteem op een speelse wijze inzichtelijk gemaakt moeten worden. 
+
+### 3.4 Technische invulling
+
+## 4. Segmentatiemodellen (deelvraag 2 - analyseren)
+
+## 5. CI/CD-pipelines (deelvraag 3 - analyseren)
+
+## 6. Advies: keuze van het segmentatiemodel (deelvraag 4 - adviseren)
+
+## 7. Ontwerp: automatische validatieschap (deelvraag 5 - ontwerpen)
+
+## 8. Realisatie en resultaten (deelvraag 6 - realiseren)
+
+## 9. Koppeling met BoKSA-leeruitkomsten
 
 | Deelvraag | Leeruitkomst |
 |-----------|--------------|
