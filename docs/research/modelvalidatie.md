@@ -38,31 +38,55 @@ Hoe kan de kwaliteit van segmentatiemodellen in het fashion-police project autom
 
 6. Voldoet het huidige segmentatiemodel aan de vastgestelde kwaliteitseis?
 
-## 3. Het fashion-police project (deelvraag 1 - analyseren)
+## 3. Het fashion-police project 
 
-### 3.1 Lectoraten en studiecontext 
+### 3.1 Lectoraten en studiocontext 
 
 Het fashion-police project is een groepsopdracht binnen de studio Responsible AI (HBO-ICT, HvA). Deze opdracht komt voort uit een samenwerking tussen twee HvA-lectoraten: Responsible IT en Fashion Research & Technology.
 
-Responsible IT onderzoekt hoe digitale technologie op een verantwoorde en ethische bewuste manier ontwikkeld kan worden. Terwijl Fashion Research & Technologie zich richt op de rol van data en technologie in de modeketen.
+*Responsible IT* onderzoekt hoe digitale technologie op een verantwoorde en ethische bewuste manier ontwikkeld kan worden. *Fashion Research & Technologie* zich richt op de rol van data en technologie in de modeketen.
 
-Yuri Westplan is een designer en onderzoeker bij Responsible IT en treedt op als opdrachtgever. 
+Yuri Westplat is een designer en onderzoeker bij Responsible IT en treedt op als opdrachtgever. 
 
 ### 3.2 Aanleiding
 
-Er zijn veel meer AI-survaillancesystemen in openbare ruimtes. De aanleiding ligt precies hierin. Zulke systemen analyseren camerabeelden live en delen mensen automatisch in categorieën. Denk bijvoorbeeld aan gezichtsherkenning of gedragsanalyse. Dit zijn systemen die weinig mensenlijk ingrijpen vereisen en toezicht automatiseren. Hierdoor zijn ze aantrekkelijk voor overheden en bedrijven. Daarnaast is het vaak onduidelijk voor buitenstaanders welke aannames, fouten en vooroordelen er in deze modellen meespelen.
+Er zijn veel meer AI-surveillancesystemen in openbare ruimtes. 
+De aanleiding ligt precies hierin. 
+Zulke systemen analyseren camerabeelden live en delen mensen automatisch in categorieën. 
+Denk bijvoorbeeld aan gezichtsherkenning of gedragsanalyse. 
+Dit zijn systemen die weinig menselijk ingrijpen vereisen en toezicht automatiseren. Hierdoor zijn ze aantrekkelijk voor overheden en bedrijven. 
+Daarnaast is het vaak onduidelijk voor buitenstaanders welke aannames, fouten en vooroordelen er in deze modellen meespelen.
 
-Het lectoraat Responsible IT ziet dit als een maatschappelijk vraagstuk dat om kritische reflectie vraagt. Niet alleen in theorie maar juist via praktische ervaring met de technologie zelf. 
+Het lectoraat Responsible IT ziet dit als een maatschappelijk vraagstuk dat om kritische reflectie vraagt. 
+Niet alleen in theorie maar juist via praktische ervaring met de technologie zelf. 
 
-Methodologish volgt het project het principe van Critical Making. Dit betekend dat problematische technologie nagebouwd wordt om de verborgen aannames aan het licht te brengen. Daarnaast wordt in iedere iteratie getest met de doelgroep jongeren tot 23 jaar. 
+Methodologisch volgt het project het principe van Critical Making. 
+Dit betekent dat problematische technologie nagebouwd wordt om de verborgen aannames aan het licht te brengen. 
+Daarnaast wordt in iedere iteratie getest met de doelgroep jongeren tot 23 jaar. 
 
 ### 3.3 Opdracht
 
-De opdracht luidt: ontwerp en bouw een AI-installatie die HvA-studenten classificeert op basis van hun kledingkeuze. De uitdaging is om op basis van gedetecteerde kledingstukken te voorspellen van welke opleiding een student afkomstig is.
+De opdracht luidt: ontwerp en bouw een AI-installatie die HvA-studenten classificeert op basis van hun kledingkeuze. 
+De uitdaging is om op basis van gedetecteerde kledingstukken te voorspellen van welke opleiding een student afkomstig is.
 
-Er wordt verwacht dat de resulterende installatie interaftief is. Daarnaast zal het survaillancesysteem op een speelse wijze inzichtelijk gemaakt moeten worden. 
+Er wordt verwacht dat de resulterende installatie interactief is. 
+Daarnaast zal het survaillancesysteem op een speelse wijze inzichtelijk gemaakt moeten worden. 
+Bezoekers moeten ervaren hoe data, modellen en ontwerpkeuze samen bepalen hoe mensen ongevraagd worden geclassificeerd en beoordeeld.
+
+Het doel is niet een zo precies mogelijke voorspelling. 
+Maar juist een zichtbare demonstratie van hoe subjectieve aannames in technische systemen worden gepresenteerd als objectieve feiten.
 
 ### 3.4 Technische invulling
+
+De applicatie bestaat uit een backend die een getraind segmentatiemodel laadt en beschikbaar stelt aan een eenvoudige frontend. 
+Wanneer een bezoeker voor de installatie staat, wordt een beeld vanuit een camera doorgestuurd naar het model. 
+Het model bepaalt per pixel tot welke kledingklasse die behoort, en geeft het resultaat terug als een gekleurd masker over de oorspronkelijke afbeelding. 
+Op die manier ziet de bezoeker letterlijk hoe het systeem zijn of haar kleding "leest". 
+Het project bevat daarnaast functionaliteit om gezichten te vervagen voordat beelden worden getoond, om de privacy van bezoekers te beschermen.
+
+Het segmentatiemodel zelf is een DeepLabV3-architectuur, getraind op negen vooraf gedefinieerde kledingklassen. 
+De kwaliteit van dat model bepaalt direct hoe geloofwaardig de installatie overkomt: wanneer het masker grove fouten bevat, wordt de demonstratie van automatische classificatie ondergraven. 
+Dit maakt modelkwaliteit niet alleen een technisch, maar ook een inhoudelijk vraagstuk binnen het project.
 
 ## 4. Segmentatiemodellen (deelvraag 2 - analyseren)
 
