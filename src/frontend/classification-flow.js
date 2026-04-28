@@ -187,7 +187,30 @@ cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking vi
 backToCaptureBtn.addEventListener('click', returnToCaptureView);
 
 document.addEventListener('keydown', (event) => {
+    const hasNoModifiers = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
+    const key = event.key.toLowerCase();
+    const isStartKey = hasNoModifiers && key === 'a';
+    const isStopKey = hasNoModifiers && key === 'd';
+    const isCaptureKey = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'w';
     const isDeveloperShortcut = event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'd';
+
+    if (isStartKey && !event.repeat && !startBtn.disabled) {
+        event.preventDefault();
+        startStream();
+        return;
+    }
+
+    if (isStopKey && !event.repeat && !stopBtn.disabled) {
+        event.preventDefault();
+        stopStream();
+        return;
+    }
+
+    if (isCaptureKey && !event.repeat && !snapshotBtn.disabled) {
+        event.preventDefault();
+        takePictureAndSegment();
+        return;
+    }
 
     if (isDeveloperShortcut) {
         event.preventDefault();

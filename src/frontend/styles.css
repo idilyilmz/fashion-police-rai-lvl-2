@@ -97,17 +97,98 @@ input[type="file"] {
     box-shadow: var(--shadow-blue);
 }
 
-#snapshotBtn {
-    background: linear-gradient(130deg, #2555a8, #3b82f6);
+.bean-keyboard-trigger {
+    appearance: none;
+    border: 1px solid rgba(89, 111, 155, 0.72);
+    border-radius: 999px;
+    background: rgba(9, 13, 24, 0.78);
+    padding: 10px 16px;
+    min-width: 176px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4), 0 0 18px rgba(29, 125, 255, 0.2);
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-#snapshotBtn.pose-waiting {
-    background: linear-gradient(130deg, #8a5a12, #e8a12f) !important;
+.bean-keyboard-trigger:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: rgba(135, 165, 220, 0.9);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45), 0 0 22px rgba(29, 125, 255, 0.26);
+}
+
+.bean-keyboard-trigger:disabled {
+    cursor: not-allowed;
+    opacity: 0.82;
+}
+
+.bean-keyboard {
+    position: relative;
+    width: 130px;
+    height: 68px;
+    border-radius: 999px;
+    background: linear-gradient(145deg, #f4f7fd, #dce4f5);
+    border: 2px solid #aeb9cf;
+    box-shadow: inset -5px -5px 8px rgba(122, 139, 170, 0.35), inset 6px 7px 10px rgba(255, 255, 255, 0.6);
+}
+
+.bean-key {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #ffffff, #e7edf9);
+    border: 1px solid #9ba8c2;
+    box-shadow: inset -2px -2px 4px rgba(104, 119, 148, 0.3), inset 2px 2px 3px rgba(255, 255, 255, 0.9);
+}
+
+.key-top-left {
+    top: 25px;
+    left: 19px;
+}
+
+.key-bottom-left {
+    top: 25px;
+    left: 45px;
+}
+
+.key-center {
+    top: 25px;
+    left: 71px;
+}
+
+.key-right {
+    top: 25px;
+    right: 15px;
+}
+
+.key-capture {
+    background: linear-gradient(145deg, #ff7373, #d82238);
+    border-color: #9f1423;
+    box-shadow: inset -2px -2px 4px rgba(128, 18, 32, 0.45), inset 2px 2px 3px rgba(255, 199, 205, 0.55);
+}
+
+.capture-hint {
+    margin-top: 10px;
+    margin-bottom: 0;
+    color: #dbe4fb;
+    font-size: 0.92rem;
+    line-height: 1.4;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    max-width: 420px;
+    margin-left: auto;
+    margin-right: auto;
+    text-align: center;
+}
+
+.bean-keyboard-trigger.pose-waiting {
+    border-color: rgba(232, 161, 47, 0.92) !important;
     box-shadow: 0 0 22px rgba(232, 161, 47, 0.35) !important;
 }
 
-#snapshotBtn.pose-capturing {
-    background: linear-gradient(130deg, #146a45, #2bb673) !important;
+.bean-keyboard-trigger.pose-capturing {
+    border-color: rgba(43, 182, 115, 0.92) !important;
     box-shadow: 0 0 22px rgba(43, 182, 115, 0.35) !important;
 }
 
@@ -650,6 +731,48 @@ body.classification-fullscreen.results-open .legend {
     body.classification-fullscreen .upload-button {
         padding: 10px 14px;
         font-size: 0.92rem;
+    }
+
+    .bean-keyboard-trigger {
+        min-width: 150px;
+        padding: 8px 12px;
+    }
+
+    .bean-keyboard {
+        width: 112px;
+        height: 60px;
+        border-radius: 999px;
+    }
+
+    .bean-key {
+        width: 15px;
+        height: 15px;
+    }
+
+    .key-top-left {
+        top: 22px;
+        left: 15px;
+    }
+
+    .key-bottom-left {
+        top: 22px;
+        left: 37px;
+    }
+
+    .key-center {
+        top: 22px;
+        left: 59px;
+    }
+
+    .key-right {
+        top: 22px;
+        right: 12px;
+    }
+
+    .capture-hint {
+        font-size: 0.84rem;
+        max-width: 300px;
+        margin-top: 8px;
     }
 
     .spinner {

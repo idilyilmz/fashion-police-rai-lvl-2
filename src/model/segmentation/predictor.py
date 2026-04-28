@@ -32,9 +32,9 @@ def _resolve_segmentation_model_path(configured_path: str) -> Path:
    configured = Path(configured_path)
    if not configured.is_absolute():
       configured = (project_root / configured).resolve()
-   if configured.name.lower() != "best.pt":
+   if configured.name.lower() not in ("best.pt", "best_model_20260316_183413.pth"):
       raise FileNotFoundError(
-         f"Configured segmentation checkpoint must be best.pt, got: {configured.name}"
+         f"Configured segmentation checkpoint must be best.pt or best_model_20260316_183413.pth, got: {configured.name}"
       )
    return configured
 
