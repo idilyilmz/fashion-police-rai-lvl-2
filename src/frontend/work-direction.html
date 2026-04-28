@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Work Direction Prediction</title>
+        <link rel="stylesheet" href="styles.css">
+    </head>
+    <body>
+        <a href="index.html" class="back-link">&larr; Back to Home</a>
+        <h1>Work Direction Prediction</h1>
+        <p class="subtitle">Use live camera feed, take a picture, and estimate a work direction from segmented clothing features.</p>
+
+        <div class="camera-controls">
+            <button id="startBtn" class="upload-button">Start Stream</button>
+            <button id="stopBtn" class="upload-button" style="background-color: #e05555;">Stop Stream</button>
+
+            <div class="status-indicator">
+                Status: <span id="statusText" class="status-offline">Offline</span>
+            </div>
+        </div>
+
+        <div class="camera-feed-container">
+            <div id="feedPlaceholder" class="feed-placeholder">
+                <p>Camera is currently off</p>
+            </div>
+            <img id="cameraFeed" class="camera-feed-img" src="" alt="Camera Feed" style="display: none; cursor: pointer;">
+        </div>
+
+        <div class="capture-controls" style="text-align: center; margin-top: 15px;">
+            <button id="snapshotBtn" class="upload-button" disabled>Take Picture & Predict</button>
+        </div>
+
+        <div class="loading" id="loading">Running segmentation and style scoring, please wait...</div>
+        <div class="error" id="error"></div>
+
+        <div class="results" id="results">
+            <div class="result-card">
+                <h3>Original Image</h3>
+                <img id="originalImage" src="" alt="Original">
+            </div>
+            <div class="result-card">
+                <h3>Segmented / Annotated</h3>
+                <img id="annotatedImage" src="" alt="Annotated">
+                <a class="download-link" id="downloadAnnotated" download="work-direction-annotated.png">Download annotated image</a>
+            </div>
+        </div>
+
+        <div class="result-card work-direction-card" id="predictionCard" style="display: none;">
+            <h3>Work Direction Estimate</h3>
+            <p class="style-note" id="styleNote">Style-based estimate based on segmented clothing features</p>
+            <div class="top-prediction" id="topPrediction"></div>
+            <div class="explanation" id="explanation"></div>
+            <div class="detected-items" id="detectedItems"></div>
+
+            <div class="feedback-section" id="feedbackSection" style="display: none;">
+                <p class="detected-items-title">Feedback (voor volgende versie/trainingsdata)</p>
+                <div class="feedback-buttons" id="feedbackButtons"></div>
+                <p class="style-note" id="feedbackStatus"></p>
+            </div>
+        </div>
+    </body>
+    <script src="work-direction.js" defer></script>
+</html>

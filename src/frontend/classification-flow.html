@@ -6,64 +6,82 @@
         <title>Live Camera Classification Flow</title>
         <link rel="stylesheet" href="styles.css">
     </head>
-    <body>
-        <a href="index.html" class="back-link">&larr; Back to Home</a>
-        <h1>Live Camera Classification Flow</h1>
-        <p class="subtitle">Stream camera, take a picture, and run segmentation</p>
-
-        <div class="camera-controls">
-            <button id="startBtn" class="upload-button">Start Stream</button>
-            <button id="stopBtn" class="upload-button" style="background-color: #e05555;">Stop Stream</button>
-            
-            <div class="status-indicator">
-                Status: <span id="statusText" class="status-offline">Offline</span>
+    <body class="classification-fullscreen">
+        <section class="fullscreen-camera-stage">
+            <div class="camera-feed-container">
+                <div id="feedPlaceholder" class="feed-placeholder">
+                    <p>Camera is currently off</p>
+                </div>
+                <!-- The src will point to the stream endpoint -->
+                <img id="cameraFeed" class="camera-feed-img" src="" alt="Camera Feed" style="display: none; cursor: pointer;">
             </div>
-        </div>
 
-        <div class="camera-feed-container">
-            <div id="feedPlaceholder" class="feed-placeholder">
-                <p>Camera is currently off</p>
+            <div class="camera-controls-overlay camera-controls-top">
+                <div class="camera-controls">
+                    <button id="startBtn" class="upload-button">Start Stream</button>
+                    <button id="stopBtn" class="upload-button" style="background-color: #e05555;">Stop Stream</button>
+
+                    <div class="status-indicator">
+                        Status: <span id="statusText" class="status-offline">Offline</span>
+                    </div>
+                </div>
             </div>
-            <!-- The src will point to the stream endpoint -->
-            <img id="cameraFeed" class="camera-feed-img" src="" alt="Camera Feed" style="display: none; cursor: pointer;">
-        </div>
 
-        <div class="capture-controls" style="text-align: center; margin-top: 15px;">
-            <button id="snapshotBtn" class="upload-button" disabled style="background-color: #3b82f6;">Take Picture & Segment</button>
-        </div>
-
-        <div class="error" id="error" style="display: none;"></div>
-        <div class="loading" id="loading" style="display: none;">Running segmentation, please wait...</div>
-
-        <div class="results" id="results" style="display: none;">
-            <div class="result-card">
-                <h3>Original Snapshot</h3>
-                <img id="originalImage" src="" alt="Original Snapshot">
+            <div class="camera-controls-overlay camera-controls-bottom">
+                <div class="capture-controls" style="text-align: center; margin-top: 15px;">
+                    <button id="snapshotBtn" class="bean-keyboard-trigger" disabled aria-label="Take picture by pressing the red right keyboard button or W">
+                        <span class="bean-keyboard" aria-hidden="true">
+                            <span class="bean-key key-top-left"></span>
+                            <span class="bean-key key-bottom-left"></span>
+                            <span class="bean-key key-center"></span>
+                            <span class="bean-key key-right key-capture"></span>
+                        </span>
+                    </button>
+                    <p class="capture-hint">
+                        Hit the red button or the "W" key to take a picture.
+                    </p>
+                </div>
             </div>
-            <div class="result-card">
-                <h3>Segmentation Mask</h3>
-                <img id="maskImage" src="" alt="Mask">
-                <a class="download-link" id="downloadMask" download="mask.png">Download mask</a>
-            </div>
-            <div class="result-card">
-                <h3>Overlay</h3>
-                <img id="overlayImage" src="" alt="Overlay">
-                <a class="download-link" id="downloadOverlay" download="overlay.png">Download overlay</a>
-            </div>
-        </div>
 
-        <!-- Segmentation Legend -->
-        <div class="legend" id="legend">
-            <div class="legend-item"><div class="legend-color" style="background:#000000"></div> Background</div>
-            <div class="legend-item"><div class="legend-color" style="background:#ff5050"></div> Upper body</div>
-            <div class="legend-item"><div class="legend-color" style="background:#5050ff"></div> Lower body</div>
-            <div class="legend-item"><div class="legend-color" style="background:#ff8c00"></div> Full body</div>
-            <div class="legend-item"><div class="legend-color" style="background:#50c850"></div> Shoes</div>
-            <div class="legend-item"><div class="legend-color" style="background:#c850c8"></div> Accessories</div>
-            <div class="legend-item"><div class="legend-color" style="background:#ffdc96"></div> Skin</div>
-            <div class="legend-item"><div class="legend-color" style="background:#50c8c8"></div> Hair</div>
-            <div class="legend-item"><div class="legend-color" style="background:#969696"></div> Other</div>
-        </div>
+            <div class="error camera-message" id="error" style="display: none;"></div>
+            <div class="loading-overlay" id="loading" style="display: none;" aria-live="polite" aria-busy="true">
+                <div class="spinner" aria-hidden="true"></div>
+                <div class="loading-text">Running segmentation, please wait...</div>
+            </div>
+        </section>
+
+        <section class="classification-results-area">
+            <button id="backToCaptureBtn" class="results-back-button upload-button" type="button">Back</button>
+            <div class="results" id="results" style="display: none;">
+                <div class="result-card">
+                    <h3>Original Snapshot</h3>
+                    <img id="originalImage" src="" alt="Original Snapshot">
+                </div>
+                <div class="result-card">
+                    <h3>Segmentation Mask</h3>
+                    <img id="maskImage" src="" alt="Mask">
+                    <a class="download-link" id="downloadMask" download="mask.png">Download mask</a>
+                </div>
+                <div class="result-card">
+                    <h3>Overlay</h3>
+                    <img id="overlayImage" src="" alt="Overlay">
+                    <a class="download-link" id="downloadOverlay" download="overlay.png">Download overlay</a>
+                </div>
+            </div>
+
+            <!-- Segmentation Legend -->
+            <div class="legend" id="legend">
+                <div class="legend-item"><div class="legend-color" style="background:#000000"></div> Background</div>
+                <div class="legend-item"><div class="legend-color" style="background:#ff5050"></div> Upper body</div>
+                <div class="legend-item"><div class="legend-color" style="background:#5050ff"></div> Lower body</div>
+                <div class="legend-item"><div class="legend-color" style="background:#ff8c00"></div> Full body</div>
+                <div class="legend-item"><div class="legend-color" style="background:#50c850"></div> Shoes</div>
+                <div class="legend-item"><div class="legend-color" style="background:#c850c8"></div> Accessories</div>
+                <div class="legend-item"><div class="legend-color" style="background:#ffdc96"></div> Skin</div>
+                <div class="legend-item"><div class="legend-color" style="background:#50c8c8"></div> Hair</div>
+                <div class="legend-item"><div class="legend-color" style="background:#969696"></div> Other</div>
+            </div>
+        </section>
     </body>
     <script src="classification-flow.js?v=20260406" defer></script>
 </html>

@@ -1,14 +1,42 @@
 import io
 import torch
 import numpy as np
+from pathlib import Path
 
 from PIL import Image
 from torchvision import transforms
 from src.model.segmentation.model import get_model
 
+try:
+   from ultralytics import YOLO
+except ImportError:  # pragma: no cover - optional runtime dependency
+   YOLO = None
+
 # load model at startup
 _model = None
 _device = None
+_model_kind = None
+_yolo_conf = 0.25
+_yolo_iou = 0.45
+_yolo_imgsz = 960
+
+
+def _resolve_segmentation_model_path(configured_path: str) -> Path:
+   """Resolve segmentation checkpoint and enforce best.pt only."""
+
+   project_root = Path(__file__).resolve().parents[3]
+   preferred = project_root / "checkpoints/segmentation_model/segmentation_model/yolo26l-seg/run 1 14 april/weights/best.pt"
+   if preferred.exists():
+      return preferred.resolve()
+
+   configured = Path(configured_path)
+   if not configured.is_absolute():
+      configured = (project_root / configured).resolve()
+   if configured.name.lower() not in ("best.pt", "best_model_20260316_183413.pth"):
+      raise FileNotFoundError(
+         f"Configured segmentation checkpoint must be best.pt or best_model_20260316_183413.pth, got: {configured.name}"
+      )
+   return configured
 
 
 def _extract_logits(model_output):
@@ -85,13 +113,16 @@ def _load_checkpoint_state(model, state_dict):
 
 def pre_process(image_bytes, config):
    """Opens image from bytes, resizes, normalizes, returns tensor."""
+   image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+   original = image.copy() # save before transforms
+
+   # YOLO models handle image preprocessing internally.
+   if _model_kind == "yolo":
+      return np.array(image), original
 
    input_size = tuple(config["inference"]["input_size"])  # Convert to tuple (H, W)
    mean = config["inference"]["normalize_mean"]
    std = config["inference"]["normalize_std"]
-
-   image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-   original = image.copy() # save before transforms
 
    transform = transforms.Compose([
     transforms.Resize(input_size),
@@ -107,28 +138,41 @@ def pre_process(image_bytes, config):
 def load_model(config):
    """Reads checkpoint path from config, loads weights once at startup."""
 
-   global _model, _device
+   global _model, _device, _model_kind, _yolo_conf, _yolo_iou, _yolo_imgsz
 
    if _model is not None:
     return _model # already loaded
 
-   checkpoint_path = config["inference"]["checkpoint"]
-   # Resolve to absolute path from project root if relative
-   from pathlib import Path
-   cp = Path(checkpoint_path)
-   if not cp.is_absolute():
-      # predictor.py is at src/model/segmentation/predictor.py, so parents[3] is project root
-      project_root = Path(__file__).resolve().parents[3]
-      checkpoint_path = str(project_root / checkpoint_path)
+   checkpoint_path = str(config["inference"]["checkpoint"])
+   checkpoint = _resolve_segmentation_model_path(checkpoint_path)
+
+   if not checkpoint.exists():
+      raise FileNotFoundError(f"Checkpoint not found: {checkpoint}")
+
+   # Ultralytics YOLO checkpoint path (.pt)
+   if checkpoint.suffix.lower() == ".pt":
+      if YOLO is None:
+         raise ImportError(
+            "YOLO segmentation checkpoint requires ultralytics. Install it with: pip install ultralytics"
+         )
+      _model = YOLO(str(checkpoint))
+      _model_kind = "yolo"
+      _device = str(config.get("inference", {}).get("device", "cpu"))
+      _yolo_conf = float(config.get("inference", {}).get("yolo_conf", 0.25))
+      _yolo_iou = float(config.get("inference", {}).get("yolo_iou", 0.45))
+      _yolo_imgsz = int(config.get("inference", {}).get("yolo_imgsz", 960))
+      return _model
+
    num_classes = config["model"]["num_classes"] # from config
 
    device_str = config.get("inference", {}).get("device", "cpu")
    _device = torch.device(device_str)
+   _model_kind = "torch"
 
    _model = get_model(num_classes=num_classes)
 
    try:
-      ck = torch.load(checkpoint_path, map_location="cpu")
+      ck = torch.load(str(checkpoint), map_location="cpu")
       # Handle both formats: dict with "model_state_dict" key or direct state_dict
       if isinstance(ck, dict) and "model_state_dict" in ck:
          state_dict = ck["model_state_dict"]
@@ -142,8 +186,8 @@ def load_model(config):
       if _device.type == "cuda" and "no kernel image is available for execution on the device" in str(exc):
          print("Warning: CUDA is unavailable for this GPU/PyTorch build. Falling back to CPU for inference.")
          _device = torch.device("cpu")
-         print(f"Loading checkpoint from: {checkpoint_path}")
-         ck = torch.load(checkpoint_path, map_location="cpu")
+         print(f"Loading checkpoint from: {checkpoint}")
+         ck = torch.load(str(checkpoint), map_location="cpu")
          if isinstance(ck, dict) and "model_state_dict" in ck:
             state_dict = ck["model_state_dict"]
          else:
@@ -160,12 +204,53 @@ def load_model(config):
 def predict(tensor):
   """Runs tensor through model, return class-index mask as numpy array."""
 
-  global _device
-
-  tensor = tensor.to(_device) # ensure tensor is on same device as model
+  global _device, _model_kind
 
   if _model is None:
    raise RuntimeError("Model not loaded. Call load_model(config) first.")
+
+  if _model_kind == "yolo":
+   image_np = tensor
+   if not isinstance(image_np, np.ndarray):
+      raise TypeError("YOLO predictor expects a numpy array image from pre_process().")
+
+   results = _model.predict(
+      source=image_np,
+      conf=_yolo_conf,
+      iou=_yolo_iou,
+      imgsz=_yolo_imgsz,
+      device=_device,
+      verbose=False,
+   )
+
+   h, w = image_np.shape[:2]
+   semantic_mask = np.zeros((h, w), dtype=np.int8)
+   if not results:
+      return semantic_mask
+
+   result = results[0]
+   if result.masks is None or result.boxes is None:
+      return semantic_mask
+
+   masks_data = result.masks.data.detach().cpu().numpy()
+   classes = result.boxes.cls.detach().cpu().numpy().astype(int)
+
+   for instance_mask, class_id in zip(masks_data, classes):
+      if instance_mask.shape != (h, w):
+         resized = Image.fromarray((instance_mask > 0.5).astype(np.uint8) * 255)
+         instance_mask = np.array(resized.resize((w, h), resample=Image.NEAREST), dtype=np.uint8) > 0
+      else:
+         instance_mask = instance_mask > 0.5
+
+      # Convert YOLO class ids (0..7) to visualization ids (1..8) with 0 as background.
+      semantic_class = int(class_id) + 1
+      if semantic_class < 1 or semantic_class > 8:
+         semantic_class = 8
+      semantic_mask[instance_mask] = semantic_class
+
+   return semantic_mask
+
+  tensor = tensor.to(_device) # ensure tensor is on same device as model
 
   with torch.no_grad():
     output = _extract_logits(_model(tensor)) # shape [1, num_classes, H, W]
