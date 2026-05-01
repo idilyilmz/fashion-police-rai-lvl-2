@@ -7,6 +7,7 @@ from src.model.mask_edit import (
     load_manual_mask_metadata,
     manual_mask_image_path,
     normalize_sample_id,
+    review_manual_mask,
     save_manual_mask,
 )
 
@@ -43,3 +44,29 @@ async def save_mask(sample_id: str, file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return metadata
+
+
+@router.get("/{sample_id}/manual", response_model=MaskEditMetadata)
+async def get_manual_mask(sample_id: str):
+    """Retrieve metadata for a manual mask (does not return the image itself)."""
+    try:
+        normalized = normalize_sample_id(sample_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    metadata = load_manual_mask_metadata(normalized)
+    if metadata is None:
+        raise HTTPException(status_code=404, detail=f"No manual mask found for {normalized}")
+
+    return metadata
+
+
+@router.post("/{sample_id}/review")
+async def review_mask(sample_id: str, approved: bool = True):
+    """Mark a manual mask as approved or rejected after human review."""
+    try:
+        metadata = review_manual_mask(sample_id, approved=approved)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return {"review_status": metadata.review_status, "reviewed_at": metadata.reviewed_at}

@@ -11,6 +11,9 @@ from pydantic import BaseModel, Field
 
 _SAFE_SAMPLE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _MANUAL_MASK_DIR_NAME = "manual_masks"
+_REVIEW_STATUS_APPROVED = "approved"
+_REVIEW_STATUS_REJECTED = "rejected"
+_REVIEW_STATUS_PENDING = "pending"
 
 
 class MaskEditMetadata(BaseModel):
@@ -20,6 +23,9 @@ class MaskEditMetadata(BaseModel):
     edited_at: datetime = Field(default_factory=datetime.utcnow)
     version: int = 1
     is_manual: bool = True
+    review_status: str = _REVIEW_STATUS_PENDING
+    reviewed_by: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
 
 
 def normalize_sample_id(sample_id: str) -> str:
@@ -73,6 +79,22 @@ def save_manual_mask(sample_id: str, content: bytes, edited_by: Optional[str] = 
         edited_by=edited_by,
         version=version,
     )
+    metadata_path.write_text(metadata.model_dump_json(indent=2), encoding="utf-8")
+    return metadata
+
+
+def review_manual_mask(sample_id: str, approved: bool, reviewed_by: Optional[str] = None) -> MaskEditMetadata:
+    """Update review status (approved/rejected) for a manual mask."""
+    normalized = normalize_sample_id(sample_id)
+    metadata = load_manual_mask_metadata(normalized)
+    if metadata is None:
+        raise ValueError(f"No manual mask found for {normalized}")
+
+    metadata.review_status = _REVIEW_STATUS_APPROVED if approved else _REVIEW_STATUS_REJECTED
+    metadata.reviewed_by = reviewed_by
+    metadata.reviewed_at = datetime.utcnow()
+
+    metadata_path = manual_mask_metadata_path(normalized)
     metadata_path.write_text(metadata.model_dump_json(indent=2), encoding="utf-8")
     return metadata
 
