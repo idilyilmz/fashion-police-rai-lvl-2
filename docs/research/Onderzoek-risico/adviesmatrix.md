@@ -1,29 +1,59 @@
-## Adviesmatrix
+## Adviesmatrix — ontwerpkeuzes en onderbouwing
 
-Deze matrix toont per risico welke mogelijke opties we hebben en waarom we voor bepaalde keuzes hebben gekozen. Voor elk risico laten we opties zien die onhaalbaar zijn, beperkt haalbaar, of volledig haalbaar.
+Kort overzicht: dit bestand verzamelt per geïdentificeerd risico de mogelijke opties, de gekozen maatregel en de reden daarvan. Het dient als uitvoerbare checklist voor implementatie en review.
 
-| Risico | Mogelijke ontwerpkeuzes | Beste keuze voor onze app | Wat we concreet kunnen bouwen |
-|---|---|---|---|
-| Herkenbare gezichten op beelden | Volledige foto bewaren; Alles direct verwijderen; Face blur + crop; Gezichtsdetectie + crop | Face blur combineren met crop op het kledingdeel | Een preprocessing-stap die gezichten vervaagt en daarna alleen het kledingdeel doorstuurt naar het model |
-| Te veel privé-informatie in één beeld | Hele foto analyseren; Handmatige selectie; Automatische crop; Segmentatie | Alleen het kledinggebied gebruiken | Een functie die het beeld automatisch uitsnijdt op basis van vastgestelde marges |
-| Beeldverwerking te veel buiten de app | Alles naar externe API; Volledig lokaal in browser; Verwerking in eigen backend; Hybride oplossing | Zoveel mogelijk lokaal of binnen onze eigen backend verwerken | Een verwerkingsstap binnen onze eigen omgeving zodat ruwe beelden niet onnodig naar buiten gaan |
-| De output voelt te stellig | Harde conclusie tonen; Disclaimer popup; Onzekerheid + uitleg; Alleen percentage tonen | Onzekerheid laten zien met extra uitleg | Een resultaatkaart met tekst als "inschatting" of "waarschijnlijk", plus uitleg over model-beperkingen |
-| Gebruiker begrijpt niet wat er gebeurde | Geen uitleg; Korte tooltip; Visuele preview; Logfile exporteren | Duidelijke preview van de bewerking | Een scherm dat origineel, bewerkt beeld en resultaat naast elkaar toont |
-| Model ziet te veel van persoon | Hele foto als input; Manueel croppen; Segmentatie + focus op kleding; Masking | Segmentatie op persoon en daarna kledinggericht werken | Een computer-vision stap die persoon detecteert en input beperkt tot relevant gebied |
-| We willen verantwoording kunnen aantonen | Alleen eindresultaat; Alle logs exporteren; Tussenstappen zichtbaar + demo; Video pipeline | Bewerkte tussenstappen zichtbaar maken | Een demo-overzicht dat blur, crop en classificatie achter elkaar toont |
+### Samenvatting keuzes
+
+- Kernprincipe: dataminimalisatie + anonimisering als eerste verdedigingslinie.
+- Presentatie: modeluitkomsten altijd als "inschatting" met toelichting en onzekerheidsindicatie.
+- Bewaarbeleid: bronbeelden zoveel mogelijk niet bewaren; afgeleide kenmerken kort bewaren (standaard: 7 dagen prototype).
+
+---
+
+### Matrix (Risico → Opties → Gekozen maatregel → Reden → Impact / status)
+
+| Risico | Opties | Gekozen maatregel | Reden | Impact / Status |
+|---|---|---|---|---|
+| Herkenbaarheid (herleidbare gezichten) | 1) Geen maatregel (snelste prototyping) 2) Face blur 3) Crop op kledinggebied 4) Verwerking lokaal en verwijder bron | 2 + 3 (Face blur + crop kleding), en waar mogelijk 4 | Combinatie geeft beste balans privacy/bruikbaarheid: kledingdata blijft, gezichten worden moeilijk herkenbaar | Hoog — Implementatie: POC anonimisering |
+| Bias / oneerlijke uitkomsten | 1) Geen actie 2) Dataset augmentatie / reweight 3) Evaluatie per subgroep en model‑retrain | 3 eerst: meet en rapporteer per subgroep; daarna 2 indien nodig | Meetbaarheid eerst, technische mitigatie op basis van cijfers | Middel — Testplan vereist |
+| Onjuiste interpretatie door gebruiker | 1) Presentatie als feit 2) Presentatie als inschatting + uitleg 3) Menselijke review‑stap | 2 + 3: toon onzekerheid, korte toelichting en optionele menselijke review bij gevoelige voorspellingen | Verlaagt kans op misbruik en verkeerde beslissingen | Middel — UI wijziging nodig |
+| Data‑opslag & bewaartermijn | 1) Onbeperkt opslaan 2) Korte bewaartermijn + verwijdering 3) Alleen afgeleide kenmerken bewaren | 2 + 3: bewaar alleen afgeleide kenmerken; verwijder bronbeelden direct of binnen 24 uur (prototype default: 7 dagen) | Minimaliseert risico bij datalek | Middel — Policy en script nodig |
+| API beveiliging / brute force | 1) Geen rate limiting 2) Rate limiting & logging 3) Auth + sterke wachtwoorden | 2 + 3: rate limiting op endpoints, eenvoudige auth (prototype), logs zonder gevoelige data | Beschermt tegen misbruik en opschaling van aanvallen | Middel — Configuratie nodig |
+
+---
+
+### Technische specificaties (kort)
+
+- Anonimisering: face blur met OpenCV + crop op kleding bounding box (yolo/person segmentatie). 
+- Bewaartermijnen: afgeleide kenmerken: 7 dagen standaard; review na feedback. Bronbeelden: direct verwijderen na verwerking, of maximaal 24 uur als noodzakelijk.
+- Logging: alleen operationele events (timestamp, action, non‑sensitive id); geen afbeeldingen of herkenbare metadata in logs.
+- Toegang: simpele role‑based toegang (ontwikkelaar / reviewer). Gebruik filesystem perms in prototype.
+
+### Acceptatiecriteria (voor docent/TA)
+
+- Geen herkenbare gezichten in opgeslagen dataset (visuele steekproef of hash‑check).
+- Bias‑rapport aanwezig: per‑groep F1/accuracy en geen >15% verschil
+- Bewaartermijn wordt technisch afgedwongen (cron job of cleanup script).
+- Uitleg zichtbaar in UI bij elke voorspelling; menselijke review mogelijk.
+
+### Implementatie‑taken (kort) — prioriteit
+
+1. Maak POC‑anonimiseringsscript (prio: hoog)
+2. Voeg cleanup script toe voor automatische verwijdering na 7 dagen (prio: middel)
+3. Schrijf bias‑test script: per‑subgroep metrics en eenvoudige rapportage (prio: middel)
+4. Pas UI aan: toon onzekerheid en korte toelichting bij resultaat; knop voor 'Request human review' (prio: middel)
+
+---
+
 
 ### Aanbeveling
 
-Voor deze app is de beste route om te kiezen voor een beeldgerichte aanpak: eerst het gezicht vervagen of verwijderen, daarna alleen het relevante kledingdeel laten analyseren, en het resultaat duidelijk als inschatting tonen. Dat is technisch goed haalbaar en past het beste bij een verantwoorde versie van de app.
+Kies voor een beeldgerichte aanpak: vervaag of verwijder gezichten, analyseer alleen relevante kledingdelen, en presenteer resultaten als inschatting met korte toelichting. Dat is technisch haalbaar en sluit aan bij verantwoorde toepassing.
 
 ### Kort advies voor de bouw
 
-Als we hier nog iets aan willen bouwen, dan heeft dit de meeste waarde:
-
-- een face-blur stap in de upload- of verwerkingsflow;
-- automatische crop of segmentatie op het kledingdeel;
-- een duidelijk resultaatscherm met uitleg en onzekerheid;
-- een preview van het bewerkte beeld naast het originele beeld;
-- een simpele pipeline die laat zien hoe beeld > bewerking > model > resultaat loopt.
-
-Daarmee kunnen we in de rest van het onderzoek ook een goed advies schrijven, omdat we per risico een concrete technische keuze hebben in plaats van alleen een algemene beschrijving.
+- Voeg een face‑blur stap toe in de upload/processing flow.
+- Implementeer automatische crop of segmentatie voor kleding.
+- Maak een resultaatscherm met uitleg en onzekerheid.
+- Toon een preview van het bewerkte beeld naast het origineel.
+- Documenteer de pipeline: beeld → bewerking → model → resultaat.
