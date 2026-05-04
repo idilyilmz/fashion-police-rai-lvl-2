@@ -11,10 +11,12 @@ Wij hebben een Fashion Police‑app gemaakt die beelden van personen verwerkt en
 Wij hebben dit onderzoek binnen de projectgroep opgezet rond een prototype webapplicatie met bijbehorende backend(s) en dataset.
 
 - Organisatie: studentproject / onderzoeksgroep
-- Frontend: HTML, CSS (eventueel met lichte JavaScript), statische of server‑rendered pagina's
-- Backend: Python (Flask/Django/ML‑pipelines) en/of Java (Spring) services voor API en verwerking
-- Gebruikers: proefpersonen en eindgebruikers die foto’s uploaden of camera‑feeds gebruiken
-- Technische omgeving: opslag van afbeeldingen (object storage of filesystem), Python‑gebaseerde ML‑scripts/servers, Java‑services voor schaal en dataset management
+- Organisatie: studentproject / onderzoeksgroep
+- Frontend: prototype UI — eenvoudige HTML/CSS of server‑rendered templates (geen volledige SPA). Eventueel lichte JavaScript voor upload/preview.
+- Backend: Python‑gebaseerde services (zie `main.py` / `src/`); ML‑pipeline draait lokaal in een virtualenv. Modelbestanden in de repo tonen gebruik van PyTorch/YOLO (bijv. `yolo11n.pt`).
+- Model & ML stack: PyTorch / YOLO‑gebaseerde modellen (lokale .pt checkpoints), script‑based preprocessing en inferentie.
+- Opslag en data: afbeeldingen en tussenresultaten worden in de repository‑structuur of op het bestandssysteem bewaard (gebruik `checkpoints/`, `dataset/`); metadata en logs zijn bestandgebaseerd in dit prototype.
+- Gebruikers: proefpersonen en testgebruikers die foto’s uploaden of camera‑feeds gebruiken; authenticatie is prototype‑niveau (ontwikkelaars-/studentaccounts) tenzij verder uitgewerkt.
 
 ## Probleemstelling
 De app verwerkt (mogelijke) persoonsgegevens en genereert automatische classificaties. Dat zorgt voor risico's rond privacy (identificeerbaarheid, bewaartermijnen), ethiek (bias en discriminatie) en veiligheid (toegangscontrole, datalekken). We moesten daarom uitzoeken welke maatregelen nodig zijn om de app op een verantwoorde manier te gebruiken.
@@ -241,11 +243,15 @@ Beschrijf hier wat wel en niet binnen het onderzoek valt.
 ## Verwachte resultaten
 
 Dit onderzoek levert de volgende documenten op:
-- [research-risk.md](Research-risk.md): 
+- [research-risk.md](Research-risk.md): hoofddocument met context, deelvragen, risicoanalyse, conclusies en visuele samenvatting van het onderzoek.
 - [`Adviesmatrix.md`](adviesmatrix.md): overzicht waarin we per risico de mogelijke ontwerpkeuzes tegen elkaar afwegen.
 - [`DPIA-summary.md`](DPIA-summary.md): beknopte DPIA voor de app (samenvatting, geen uitgebreid sjabloon).
 
 Opmerking: Dit zijn de kernleveringen van het onderzoek. Ze vormen samen een volledig verhaal: van context (deelvraag 1) naar criteria en risico's (deelvragen 2-3) naar concrete ontwerpkeuzes (deelvraag 4 + adviesmatrix) naar privacy-impact beoordeling (DPIA-summary).
+
+## Bronnenvermelding
+
+Voor een duidelijk overzicht van waar de informatie vandaan komt, zie [Bronnen.md](Bronnen.md). Daarin staat apart vermeld wat uit eigen projectanalyse komt, wat uit interne documenten komt en wat uit externe webbronnen is gehaald.
 
 ## Conclusie
 
@@ -259,20 +265,11 @@ Kernpunten:
 ## Aanbevelingen (kort)
 
 - Implementeer face blur of crop op kledinggebied vóór opslag.
-- Verwijder bronbeelden direct na verwerking wanneer mogelijk; bewaar alleen afgeleide kenmerken.
+- Verwijder bronbeelden direct na training wanneer mogelijk; bewaar alleen afgeleide kenmerken.
 - Presenteer modeluitkomsten als "inschatting" met toelichting en onzekerheidsindicatie.
 - Voeg een menselijke review‑stap toe voor gevoelige of stellig geclassificeerde uitkomsten.
-- Voer bias‑tests uit op de dataset en valideer modeluitkomsten per relevante subgroep.
+- Voer bias‑tests uit op de dataset en check modeluitkomsten per relevante subgroep.
 - Stel bewaartermijnen en toegangsregels vast en log acties zonder gevoelige data.
-
-## Volgende stappen
-
-1. Werk de `DPIA-summary.md` bij met de concrete maatregelen en bewaartermijnen.
-2. Implementeer gekozen anonimisering (proof‑of‑concept) in de prototype‑pipeline.
-3. Voer kleine gebruikerstests uit (3–6 deelnemers) om begrijpelijkheid en interpretatie van de output te valideren.
-4. Documenteer alle keuzes in de `Adviesmatrix.md` en koppel die aan implementatietickets.
-
-Als jullie willen, kan ik deze aanbevelingen omzetten naar concrete technische taken of een checklist voor implementatie.
 
 
 

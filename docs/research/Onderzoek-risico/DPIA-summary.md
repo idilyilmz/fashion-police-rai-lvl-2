@@ -143,7 +143,7 @@ De belangrijkste beschermingsmaatregelen zijn:
 - Face blur + automatische crop → beperkt privacy-risico op beelden
 - Korte bewaartermijn → minder kans op datalekken
 - Duidelijke presentatie van resultaten → beperkt misinterpretatie
-- Regulaire bias-testing → ethisch verantwoord
+- Periodieke bias-testing → ethisch verantwoord
 
 **Voorwaarden**: 
 - Gebruikers moeten toestemming geven
