@@ -90,6 +90,9 @@ Daarnaast is het belangrijk dat het systeem uitlegbaar blijft. Een gebruiker of 
 Verantwoord ontwerpen binnen het Fashion Police-project betekent hier dat de app op de punten uit de risicoanalyse goed genoeg scoort om in onze versie te gebruiken. De nadruk ligt dus op de echte toepassing: data, veiligheid, uitleg, controle en betrouwbaarheid in deze concrete app.
 **Methode:** literatuuronderzoek, analyse van richtlijnen en theorie, koppeling met de eerder gemaakte risicoanalyse
 
+![Risico‑matrix: impact vs waarschijnlijkheid](./images/risk-matrix.svg)
+_Figuur: risico‑matrix — snel overzicht van welke risico's prioriteit hebben._
+
 ## Deelvraag 3
 Welke risico’s uit de eerder gemaakte analyse zijn het belangrijkst voor de Fashion Police-app die we hebben gemaakt en hoe werken die door in het ontwerp?
 
@@ -138,11 +141,18 @@ De risico’s worden niet alleen op gevoel beoordeeld, maar ook op:
 Daarmee kunnen we beter bepalen welke risico’s voor de app het zwaarst wegen.
 
 ### Toepassing op het project
-Voor Fashion Police betekent dit dat we per risico kijken welk onderdeel van de app erbij hoort. Bijvoorbeeld: waar worden de beelden opgeslagen, wie heeft toegang, hoe voorkomen we brute-force of misbruik van de API, hoe beperken we dat logs te veel informatie geven, en hoe zorgen we dat gezichten of andere gevoelige delen niet onnodig centraal staan. Zo wordt de risicoanalyse direct bruikbaar voor het ontwerp van wat wij hebben gemaakt.
+Voor Fashion Police betekent dit dat we per risico kijken welk onderdeel van de app erbij hoort. De DPIA-summary (sectie 2-4) geeft een complete inventaris:
+- **Hoge risico's**: herkenbare gezichten in opslag, ongeautoriseerde toegang, bias, verkeerde interpretatie
+- **Gemiddelde risico's**: langdurige bewaring, onnauwkeurige logs, datalekken in transit
+
+Per risico is gedefinieerd welke data-asset betrokken is en hoe groot het restrisico is na mitigatie.
 
 ### Conclusie
-De grootste aandachtspunten in het ontwerp van Fashion Police komen nu rechtstreeks uit de risicoanalyse: data beschermen, dreigingen beperken, kwetsbaarheden verkleinen en de impact van fouten goed inschatten. Daardoor sluiten de risico’s niet alleen aan op theorie, maar ook op de echte app die wij hebben gemaakt.
+De grootste aandachtspunten in het ontwerp van Fashion Police komen nu rechtstreeks uit de risicoanalyse en DPIA: data beschermen, dreigingen beperken, kwetsbaarheden verkleinen en de impact van fouten goed inschatten. In deze deelvraag verzamelen we dus vooral de onderbouwing voor de volgende stap.
 **Methode:** risicoanalyse, threat modelling, literatuuronderzoek, koppeling met de eerdere analyse
+
+![Top risico's - prioriteitsoverzicht](./images/top-risks.svg)
+_Figuur: schematische weergave van top‑3 risico's (herkenbaarheid, bias, interpretatie)._ 
 
 ## Deelvraag 4
 Welke ontwerpkeuzes en maatregelen lossen de belangrijkste risico’s uit de analyse op en maken de Fashion Police-applicatie beter voor de versie die wij hebben gemaakt?
@@ -193,11 +203,24 @@ Naast ontwerpkeuzes zijn er ook praktische maatregelen nodig:
 - Maatregel: face blur, crop op kledinggebied, of direct verwijderen na verwerking.
 
 ### Toepassing op het project
-Voor Fashion Police betekent dit dat we een advies kunnen schrijven waarin we per risico aangeven welke ontwerpkeuze het best past. Daarmee kunnen we ook echt onderbouwen wat we nog kunnen bouwen: bijvoorbeeld face blur, automatische verwijdering van beelden, een strengere toegangslaag, of een scherm waarin we duidelijk uitleggen wat de output betekent. Zo wordt de ontwerpvraag direct gekoppeld aan de praktijk van wat wij hebben gemaakt.
+Voor Fashion Police betekent dit dat we een advies kunnen schrijven waarin we per risico aangeven welke ontwerpkeuze het best past. De adviesmatrix.md bevat deze afwegingen: per risico laten we zien welke opties er zijn (van onhaalbaar tot volledig haalbaar) en waarom we voor bepaalde keuzes gaan:
+
+- **Herkenbare gezichten**: Face blur + crop (best balans privacy/bruikbaarheid)
+- **Te veel privé-info**: Automatische crop op kledinggebied
+- **Beeldverwerking buiten**: Verwerking in eigen backend
+- **Te stellige output**: Resultaat als "inschatting" met uitleg tonen
+- **Gebruiker begrijpt niet**: Visuele preview (origineel + bewerkt + resultaat)
+- **Model ziet te veel**: Segmentatie op persoon + focus kleding
+- **Verantwoording aantonen**: Tussenstappen zichtbaar + demo-modus
+
+De DPIA-summary (sectie 3) toont welke concrete technische, UI en organisatorische maatregelen we gaan implementeren.
 
 ### Conclusie
-De belangrijkste maatregelen zijn nu direct te koppelen aan de gevonden risico’s en kwetsbaarheden uit de analyse. Daardoor gaan we van analyse naar een keuze-overzicht en een duidelijk advies voor de app, in plaats van alleen losse theorie.
-**Methode:** best practice onderzoek, ontwerpend onderzoek, koppeling met de eerder gemaakte risicoanalyse
+De belangrijkste maatregelen zijn nu direct te koppelen aan de gevonden risico's en kwetsbaarheden uit de analyse. De adviesmatrix en DPIA samen geven een volledig beeld: van analyse naar keuze-overzicht naar concrete implementatie.
+**Methode:** best practice onderzoek, ontwerpend onderzoek, koppeling met de eerder gemaakte risicoanalyse, adviesmatrix en DPIA-beoordeling
+
+![Roadmap: proof‑of‑concept → implementatie → tests → user validation](./images/timeline.svg)
+_Figuur: voorgestelde implementatietijdlijn._
 
 
 ## Scope
@@ -216,15 +239,40 @@ Beschrijf hier wat wel en niet binnen het onderzoek valt.
 - Integraties met externe commerciële APIs buiten demonstratie‑connectors.
 
 ## Verwachte resultaten
-Beschrijf wat het onderzoek uiteindelijk moet opleveren.  
-Bijvoorbeeld:
-Wat we concreet opleveren (versimpeld):
 
-- `Adviesmatrix.md`: overzicht waarin we per risico de mogelijke ontwerpkeuzes tegen elkaar afwegen.
-- `Risicoanalyse.md`: gecombineerde lijst met risico’s en de bijbehorende oplossingen (kernlevering).
-- `ThreatModel.drawio` of `ThreatModel.png`: datastromen en korte threat‑model diagrammen.
-- `DPIA-summary.md`: beknopte DPIA voor de app (samenvatting, geen uitgebreid sjabloon).
-- `Validation-checklist.md`: korte checklist met de belangrijkste tests om oplossingen te controleren.
+Dit onderzoek levert de volgende documenten op:
+- [research-risk.md](Research-risk.md): 
+- [`Adviesmatrix.md`](adviesmatrix.md): overzicht waarin we per risico de mogelijke ontwerpkeuzes tegen elkaar afwegen.
+- [`DPIA-summary.md`](DPIA-summary.md): beknopte DPIA voor de app (samenvatting, geen uitgebreid sjabloon).
 
-Opmerking: Ik heb de losse `Mitigations.md` en het grote `Research-risk-report.pdf` verwijderd uit de lijst, omdat ze voor deze app dubbel werk zouden zijn. Het belangrijkste resultaat is een duidelijk en uitvoerbaar `Risks-and-mitigations.md` gecombineerd met een korte DPIA, een eenvoudige validatiecheck en een adviesmatrix waarin we ontwerpkeuzes kunnen vergelijken.
+Opmerking: Dit zijn de kernleveringen van het onderzoek. Ze vormen samen een volledig verhaal: van context (deelvraag 1) naar criteria en risico's (deelvragen 2-3) naar concrete ontwerpkeuzes (deelvraag 4 + adviesmatrix) naar privacy-impact beoordeling (DPIA-summary).
+
+## Conclusie
+
+Samenvattend: de Fashion Police‑applicatie is een nuttige verkenning van beeldgebaseerde classificatie, maar brengt reële privacy‑, ethische en technische risico's met zich mee. Binnen een onderwijs‑ en onderzoekscontext kan de applicatie verantwoord gebruikt worden mits de in dit document en de bijlagen voorgestelde mitigaties worden doorgevoerd. De belangrijkste voorwaarden zijn: dataminimalisatie, anonimisering of het beperken van herkenbaarheid (bijv. face blur of crop), duidelijke bewaartermijnen, toegangscontrole en transparante presentatie van uitkomsten als inschattingen in plaats van feiten.
+
+Kernpunten:
+- De hoogste risico's betreffen herkenbaarheid van personen, bias in modellen en onjuiste interpretatie door gebruikers.
+- Technische maatregelen (anonimisering, korte bewaartermijnen, veilige opslag, rate limiting) zijn effectief maar moeten worden gecombineerd met organisatie‑ en UI‑maatregelen (uitleg, menselijke controle, beleid voor verwijdering).
+- Een beknopte DPIA en een adviesmatrix helpen prioriteren welke maatregelen eerst genomen moeten worden.
+
+## Aanbevelingen (kort)
+
+- Implementeer face blur of crop op kledinggebied vóór opslag.
+- Verwijder bronbeelden direct na verwerking wanneer mogelijk; bewaar alleen afgeleide kenmerken.
+- Presenteer modeluitkomsten als "inschatting" met toelichting en onzekerheidsindicatie.
+- Voeg een menselijke review‑stap toe voor gevoelige of stellig geclassificeerde uitkomsten.
+- Voer bias‑tests uit op de dataset en valideer modeluitkomsten per relevante subgroep.
+- Stel bewaartermijnen en toegangsregels vast en log acties zonder gevoelige data.
+
+## Volgende stappen
+
+1. Werk de `DPIA-summary.md` bij met de concrete maatregelen en bewaartermijnen.
+2. Implementeer gekozen anonimisering (proof‑of‑concept) in de prototype‑pipeline.
+3. Voer kleine gebruikerstests uit (3–6 deelnemers) om begrijpelijkheid en interpretatie van de output te valideren.
+4. Documenteer alle keuzes in de `Adviesmatrix.md` en koppel die aan implementatietickets.
+
+Als jullie willen, kan ik deze aanbevelingen omzetten naar concrete technische taken of een checklist voor implementatie.
+
+
 

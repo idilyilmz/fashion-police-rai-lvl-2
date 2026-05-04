@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="220" viewBox="0 0 640 220">
+  <style>
+    .label{font-family:Arial,Helvetica,sans-serif;font-size:13px;fill:#0b2545}
+    .bar{fill:#2b6cb0}
+    .bar2{fill:#f6ad55}
+    .bar3{fill:#f56565}
+    .axis{stroke:#cbd5e1;stroke-width:1}
+  </style>
+  <text x="20" y="22" class="label">Top 3 risico's (schematisch)</text>
+  <g transform="translate(80,40)">
+    <rect x="0" y="0" width="420" height="1" class="axis"/>
+    <g transform="translate(0,10)">
+      <text x="-70" y="20" class="label">Herkenbaarheid</text>
+      <rect x="0" y="6" width="320" height="18" class="bar"/>
+    </g>
+    <g transform="translate(0,60)">
+      <text x="-70" y="20" class="label">Bias</text>
+      <rect x="0" y="6" width="260" height="18" class="bar2"/>
+    </g>
+    <g transform="translate(0,110)">
+      <text x="-70" y="20" class="label">Interpretatie</text>
+      <rect x="0" y="6" width="200" height="18" class="bar3"/>
+    </g>
+  </g>
+  <text x="20" y="200" class="label">Legenda: relatieve prioriteit / impact</text>
+</svg>
