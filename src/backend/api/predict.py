@@ -2,12 +2,15 @@ import io
 import base64
 import yaml
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query
 from fastapi.responses import JSONResponse
 from PIL import Image
 
 from src.model.segmentation.predictor import pre_process, predict
 from src.model.segmentation.visualizer import mask_to_image, overlay_mask
+from src.model.mask_edit import manual_mask_image_path, normalize_sample_id
 
 router = APIRouter()
 
@@ -28,7 +31,7 @@ def image_to_base64(pil_image: Image.Image) -> str:
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
 @router.post("/predict")
-async def predict_mask(file: UploadFile = File(...)):
+async def predict_mask(file: UploadFile = File(...), sample_id: Optional[str] = Query(None)):
     # validate file type
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(
@@ -44,6 +47,23 @@ async def predict_mask(file: UploadFile = File(...)):
             detail="File too large. Maximum size is 10 MB."
         )
 
+    # If a sample_id is provided and a manual mask exists, use it instead of running the model.
+    if sample_id:
+        try:
+            norm = normalize_sample_id(sample_id)
+        except ValueError:
+            norm = sample_id
+
+        manual_path = manual_mask_image_path(norm)
+        if manual_path.exists():
+            mask_image = Image.open(manual_path).convert("RGB")
+            overlay_image = overlay_mask(Image.open(io.BytesIO(image_bytes)).convert("RGB"), mask_image)
+            return JSONResponse({
+                "mask": image_to_base64(mask_image),
+                "overlay": image_to_base64(overlay_image),
+                "used_manual": True,
+            })
+
     # preprocess + predict (model already loaded at startup)
     tensor, original_image = pre_process(image_bytes, _config)
     mask_array = predict(tensor)
@@ -54,5 +74,6 @@ async def predict_mask(file: UploadFile = File(...)):
 
     return JSONResponse({
         "mask": image_to_base64(mask_image),
-        "overlay": image_to_base64(overlay_image)
+        "overlay": image_to_base64(overlay_image),
+        "used_manual": False,
     })
