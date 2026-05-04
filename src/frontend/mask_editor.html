@@ -1,130 +1,297 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Mask Editor</title>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 12px; }
-    #controls { margin-bottom: 8px; }
-    canvas { border: 1px solid #ccc; display: block; margin-bottom: 8px; }
-    .toolbar { margin: 8px 0; }
-    .btn { padding: 6px 10px; margin-right: 6px; }
-  </style>
-</head>
-<body>
-  <h2>Mask Editor (Minimal)</h2>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Mask Editor</title>
+        <link rel="stylesheet" href="styles.css">
+        <style>
+            .editor-container {
+                max-width: 1000px;
+                margin: 0 auto;
+            }
 
-  <div id="controls">
-    <label>Sample ID: <input id="sampleId" placeholder="sample123" /></label>
-    <label style="margin-left:12px">Image: <input id="imageFile" type="file" accept="image/*" /></label>
-    <button id="btnLoad" class="btn">Load image</button>
-    <button id="btnGetMask" class="btn">Get predicted mask</button>
-    <button id="btnSave" class="btn">Save manual mask</button>
-  </div>
+            .controls-row {
+                display: flex;
+                gap: 16px;
+                flex-wrap: wrap;
+                align-items: center;
+                margin-bottom: 24px;
+                padding: 16px;
+                background: var(--bg-panel-soft);
+                border-radius: 10px;
+                border: 1px solid var(--line);
+            }
 
-  <div class="toolbar">
-    <label>Mode: <select id="mode"><option value="paint">Paint</option><option value="erase">Erase</option></select></label>
-    <label style="margin-left:8px">Brush: <input id="brush" type="range" min="1" max="50" value="8" /></label>
-    <span id="status" style="margin-left:12px;color:#333"></span>
-  </div>
+            .control-group {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
 
-  <canvas id="baseCanvas" width="640" height="480"></canvas>
-  <canvas id="maskCanvas" width="640" height="480" style="position:relative; margin-top:-488px; left:0; opacity:0.6"></canvas>
+            .control-group label {
+                color: var(--text-muted);
+                font-size: 0.95rem;
+            }
 
-  <script>
-    const sampleIdInput = document.getElementById('sampleId');
-    const imageFileInput = document.getElementById('imageFile');
-    const btnLoad = document.getElementById('btnLoad');
-    const btnGetMask = document.getElementById('btnGetMask');
-    const btnSave = document.getElementById('btnSave');
-    const statusEl = document.getElementById('status');
+            .control-group input[type="text"],
+            .control-group select {
+                padding: 8px 12px;
+                background: var(--bg-main);
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                color: var(--text-main);
+                font-size: 0.9rem;
+            }
 
-    const baseCanvas = document.getElementById('baseCanvas');
-    const maskCanvas = document.getElementById('maskCanvas');
-    const bctx = baseCanvas.getContext('2d');
-    const mctx = maskCanvas.getContext('2d');
+            .control-group input[type="file"] {
+                display: none;
+            }
 
-    let imgBlob = null;
-    let drawing = false;
+            .file-label {
+                padding: 8px 12px;
+                background: linear-gradient(130deg, #1f2a43, #273963);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 6px;
+                cursor: pointer;
+                color: var(--text-main);
+                font-size: 0.9rem;
+                transition: transform 0.15s ease, box-shadow 0.2s ease;
+            }
 
-    function setStatus(text){ statusEl.textContent = text; }
+            .file-label:hover {
+                transform: translateY(-2px);
+                box-shadow: var(--shadow-blue);
+            }
 
-    btnLoad.addEventListener('click', ()=>{
-      const file = imageFileInput.files[0];
-      if(!file){ setStatus('Select an image first'); return; }
-      imgBlob = file;
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = ()=>{
-        baseCanvas.width = img.width;
-        baseCanvas.height = img.height;
-        maskCanvas.width = img.width;
-        maskCanvas.height = img.height;
-        mctx.clearRect(0,0,maskCanvas.width, maskCanvas.height);
-        bctx.drawImage(img,0,0);
-        URL.revokeObjectURL(url);
-        setStatus('Image loaded');
-      };
-      img.src = url;
-    });
+            .upload-button.small {
+                padding: 8px 16px;
+                font-size: 0.9rem;
+            }
 
-    btnGetMask.addEventListener('click', async ()=>{
-      if(!imgBlob){ setStatus('Load an image first'); return; }
-      setStatus('Requesting mask...');
-      const fd = new FormData();
-      fd.append('file', imgBlob, imgBlob.name);
-      const sid = sampleIdInput.value.trim();
-      const q = sid ? `?sample_id=${encodeURIComponent(sid)}` : '';
-      try{
-        const res = await fetch('/predict'+q, { method:'POST', body: fd });
-        if(!res.ok) throw new Error(await res.text());
-        const data = await res.json();
-        const maskB64 = data.mask;
-        const maskImg = new Image();
-        maskImg.onload = ()=>{
-          mctx.clearRect(0,0,maskCanvas.width, maskCanvas.height);
-          mctx.drawImage(maskImg,0,0,maskCanvas.width, maskCanvas.height);
-          setStatus(data.used_manual ? 'Loaded manual mask' : 'Loaded predicted mask');
-        };
-        maskImg.src = 'data:image/png;base64,' + maskB64;
-      }catch(err){ setStatus('Error: '+err.message); }
-    });
+            .canvas-container {
+                position: relative;
+                margin-bottom: 24px;
+                background: var(--bg-panel);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 16px;
+                overflow-x: auto;
+            }
 
-    // simple painting
-    maskCanvas.addEventListener('pointerdown', (e)=>{ drawing = true; draw(e); });
-    maskCanvas.addEventListener('pointerup', ()=>{ drawing = false; mctx.beginPath(); });
-    maskCanvas.addEventListener('pointermove', (e)=>{ if(drawing) draw(e); });
+            canvas {
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                display: block;
+                margin: 0 auto;
+                max-width: 100%;
+                height: auto;
+            }
 
-    function draw(e){
-      const rect = maskCanvas.getBoundingClientRect();
-      const x = (e.clientX - rect.left) * (maskCanvas.width / rect.width);
-      const y = (e.clientY - rect.top) * (maskCanvas.height / rect.height);
-      const mode = document.getElementById('mode').value;
-      const brush = parseInt(document.getElementById('brush').value, 10);
-      mctx.fillStyle = mode === 'paint' ? 'rgba(255,255,255,1)' : 'rgba(0,0,0,1)';
-      mctx.beginPath();
-      mctx.arc(x,y,brush,0,Math.PI*2);
-      mctx.fill();
-    }
+            #maskCanvas {
+                position: absolute;
+                cursor: crosshair;
+                opacity: 0.6;
+            }
 
-    btnSave.addEventListener('click', async ()=>{
-      const sid = sampleIdInput.value.trim();
-      if(!sid){ setStatus('Provide sample ID before saving'); return; }
-      setStatus('Saving mask...');
-      maskCanvas.toBlob(async (blob)=>{
-        if(!blob){ setStatus('Failed to export mask'); return; }
-        const fd = new FormData();
-        fd.append('file', blob, 'mask.png');
-        try{
-          const res = await fetch(`/masks/${encodeURIComponent(sid)}/edit`, { method:'POST', body: fd });
-          if(!res.ok) throw new Error(await res.text());
-          const data = await res.json();
-          setStatus('Saved (version '+(data.version||data.metadata?.version||'?')+')');
-        }catch(err){ setStatus('Save failed: '+err.message); }
-      }, 'image/png');
-    });
+            .toolbar {
+                display: flex;
+                gap: 16px;
+                align-items: center;
+                margin-bottom: 24px;
+                padding: 16px;
+                background: var(--bg-panel-soft);
+                border-radius: 10px;
+                border: 1px solid var(--line);
+                flex-wrap: wrap;
+            }
 
-  </script>
-</body>
+            .toolbar label {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                color: var(--text-muted);
+                font-size: 0.95rem;
+            }
+
+            .toolbar input[type="range"] {
+                width: 150px;
+                cursor: pointer;
+            }
+
+            #status {
+                color: var(--text-muted);
+                font-size: 0.9rem;
+                margin-left: auto;
+            }
+
+            #status.success {
+                color: var(--success);
+            }
+
+            #status.error {
+                color: var(--danger);
+            }
+        </style>
+    </head>
+    <body>
+        <a href="index.html" class="back-link">&larr; Back to Home</a>
+        <h1>Mask Editor</h1>
+        <p class="subtitle">Refine segmentation masks by painting corrections or erasing false positives</p>
+
+        <div class="editor-container">
+            <div class="controls-row">
+                <div class="control-group">
+                    <label for="sampleId">Sample ID:</label>
+                    <input id="sampleId" type="text" placeholder="sample123">
+                </div>
+                <div class="control-group">
+                    <label for="imageFile" class="file-label">📁 Choose Image</label>
+                    <input id="imageFile" type="file" accept="image/*">
+                </div>
+                <button id="btnLoad" class="upload-button small">Load</button>
+                <button id="btnGetMask" class="upload-button small">Get Predicted Mask</button>
+                <button id="btnSave" class="upload-button small" style="background: linear-gradient(130deg, #1f3428, #2d4a35); box-shadow: 0 0 24px rgba(72, 209, 140, 0.28);">Save Corrected Mask</button>
+            </div>
+
+            <div class="toolbar">
+                <label for="mode">Mode:</label>
+                <select id="mode">
+                    <option value="paint">🎨 Paint</option>
+                    <option value="erase">🗑 Erase</option>
+                </select>
+                <label for="brush">Brush size:</label>
+                <input id="brush" type="range" min="1" max="50" value="8">
+                <span id="status"></span>
+            </div>
+
+            <div class="canvas-container">
+                <canvas id="baseCanvas" width="640" height="480"></canvas>
+                <canvas id="maskCanvas" width="640" height="480"></canvas>
+            </div>
+        </div>
+
+
+        <script>
+            const sampleIdInput = document.getElementById('sampleId');
+            const imageFileInput = document.getElementById('imageFile');
+            const btnLoad = document.getElementById('btnLoad');
+            const btnGetMask = document.getElementById('btnGetMask');
+            const btnSave = document.getElementById('btnSave');
+            const statusEl = document.getElementById('status');
+
+            const baseCanvas = document.getElementById('baseCanvas');
+            const maskCanvas = document.getElementById('maskCanvas');
+            const bctx = baseCanvas.getContext('2d');
+            const mctx = maskCanvas.getContext('2d');
+
+            let imgBlob = null;
+            let drawing = false;
+
+            function setStatus(text, type) {
+                statusEl.textContent = text;
+                statusEl.className = type || '';
+            }
+
+            btnLoad.addEventListener('click', () => {
+                const file = imageFileInput.files[0];
+                if (!file) {
+                    setStatus('Select an image first', 'error');
+                    return;
+                }
+                imgBlob = file;
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    baseCanvas.width = img.width;
+                    baseCanvas.height = img.height;
+                    maskCanvas.width = img.width;
+                    maskCanvas.height = img.height;
+                    mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+                    bctx.drawImage(img, 0, 0);
+                    URL.revokeObjectURL(url);
+                    setStatus('✓ Image loaded', 'success');
+                };
+                img.src = url;
+            });
+
+            btnGetMask.addEventListener('click', async () => {
+                if (!imgBlob) {
+                    setStatus('Load an image first', 'error');
+                    return;
+                }
+                setStatus('Requesting mask...', '');
+                const fd = new FormData();
+                fd.append('file', imgBlob, imgBlob.name);
+                const sid = sampleIdInput.value.trim();
+                const q = sid ? `?sample_id=${encodeURIComponent(sid)}` : '';
+                try {
+                    const res = await fetch('/predict' + q, { method: 'POST', body: fd });
+                    if (!res.ok) throw new Error(await res.text());
+                    const data = await res.json();
+                    const maskB64 = data.mask;
+                    const maskImg = new Image();
+                    maskImg.onload = () => {
+                        mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+                        mctx.drawImage(maskImg, 0, 0, maskCanvas.width, maskCanvas.height);
+                        const maskType = data.used_manual ? 'manual' : 'predicted';
+                        setStatus(`✓ Loaded ${maskType} mask`, 'success');
+                    };
+                    maskImg.src = 'data:image/png;base64,' + maskB64;
+                } catch (err) {
+                    setStatus('Error: ' + err.message, 'error');
+                }
+            });
+
+            maskCanvas.addEventListener('pointerdown', (e) => {
+                drawing = true;
+                draw(e);
+            });
+            maskCanvas.addEventListener('pointerup', () => {
+                drawing = false;
+                mctx.beginPath();
+            });
+            maskCanvas.addEventListener('pointermove', (e) => {
+                if (drawing) draw(e);
+            });
+
+            function draw(e) {
+                const rect = maskCanvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left) * (maskCanvas.width / rect.width);
+                const y = (e.clientY - rect.top) * (maskCanvas.height / rect.height);
+                const mode = document.getElementById('mode').value;
+                const brush = parseInt(document.getElementById('brush').value, 10);
+                mctx.fillStyle = mode === 'paint' ? 'rgba(255,255,255,1)' : 'rgba(0,0,0,1)';
+                mctx.beginPath();
+                mctx.arc(x, y, brush, 0, Math.PI * 2);
+                mctx.fill();
+            }
+
+            btnSave.addEventListener('click', async () => {
+                const sid = sampleIdInput.value.trim();
+                if (!sid) {
+                    setStatus('Provide sample ID before saving', 'error');
+                    return;
+                }
+                setStatus('Saving mask...', '');
+                maskCanvas.toBlob(async (blob) => {
+                    if (!blob) {
+                        setStatus('Failed to export mask', 'error');
+                        return;
+                    }
+                    const fd = new FormData();
+                    fd.append('file', blob, 'mask.png');
+                    try {
+                        const res = await fetch(`/masks/${encodeURIComponent(sid)}/edit`, { method: 'POST', body: fd });
+                        if (!res.ok) throw new Error(await res.text());
+                        const data = await res.json();
+                        const version = data.version || data.metadata?.version || '?';
+                        setStatus(`✓ Saved corrected mask (version ${version})`, 'success');
+                    } catch (err) {
+                        setStatus('Save failed: ' + err.message, 'error');
+                    }
+                }, 'image/png');
+            });
+        </script>
+    </body>
 </html>
