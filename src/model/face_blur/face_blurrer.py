@@ -38,6 +38,11 @@ from src.model.utils.person_extraction import (
 	select_person_detections_for_save,
 	persist_person_samples,
 )
+from src.model.evaluation.dataset_summary import (
+	create_run_report,
+	accumulate_run_stats,
+	export_pipeline_run_report,
+)
 # ========== Frame filtering configuration ==========
 # Runtime tuning comes from config/camera_person_extraction.yaml.
 # Keep only minimal safety fallbacks in _load_camera_runtime_config.
@@ -460,6 +465,7 @@ class WebcamStream:
 		self.dataset_mode = False
 		self.run_stop_face_verification = False
 		self.runtime_config = _load_camera_runtime_config()
+		self._run_report = None
 
 	def _release_capture_locked(self):
 		if self.capture is not None:
@@ -714,6 +720,7 @@ class WebcamStream:
 							min_width_px=int(cfg["dataset_min_bbox_width_px"]),
 							min_height_px=int(cfg["dataset_min_bbox_height_px"]),
 						)
+					_before_bbox_dedup = len(detections_to_crop)
 					if self.dataset_mode and detections_to_crop:
 						now_for_dedupe = time.monotonic()
 						# Expire old entries first.
@@ -845,6 +852,18 @@ class WebcamStream:
 								recent_saved_bboxes.append(
 									(time.monotonic(), tuple(int(v) for v in bbox_raw))
 								)
+					_bbox_dupes = _before_bbox_dedup - len(detections_to_crop)
+					if self._run_report is not None:
+						accumulate_run_stats(
+							self._run_report,
+							generated=len(records),
+							filtered_overlap=selection.skipped_overlap_or_other,
+							filtered_small=selection.skipped_small,
+							filtered_no_id=selection.skipped_no_id,
+							filtered_waiting_stability=selection.skipped_wait,
+							filtered_seen=selection.skipped_seen + _bbox_dupes,
+							filtered_not_standing=selection.skipped_not_standing,
+						)
 					print(
 						f"Saved extracted standing persons: {len(records)} "
 						f"(raw={len(detections)} kept={len(selection.filtered_detections)} standing={len(selection.detections_to_save)})"
@@ -923,7 +942,8 @@ class WebcamStream:
 		dataset_creation_runs_path.mkdir(parents=True, exist_ok=True)
 		run_output_dir = dataset_creation_runs_path / f"dataset_creation_run_{format(date.today())} - {time.strftime('%H-%M-%S')}"
 		run_output_dir.mkdir(parents=True, exist_ok=True)
-		
+		self._run_report = create_run_report(run_output_dir)
+
 		try:
 			# Start the background evaluation thread if not disabled
 			if not disable_standing:
@@ -1016,6 +1036,10 @@ class WebcamStream:
 			print(f"Camera stream error: {self.last_error}")
 		finally:
 			self.stop()
+			if self._run_report is not None:
+				export_pipeline_run_report(self._run_report)
+				print(f"Run report saved to: {Path(self._run_report.run_dir) / 'pipeline_run_report.json'}")
+				self._run_report = None
 
 	def stop(self):
 		"""Release the VideoWriter and camera capture to free resources."""
