@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, UploadFile, Query
 
 from src.model.mask_edit import (
     MaskEditMetadata,
@@ -62,7 +62,7 @@ async def get_manual_mask(sample_id: str):
 
 
 @router.post("/{sample_id}/review")
-async def review_mask(sample_id: str, approved: bool = True):
+async def review_mask(sample_id: str, approved: bool = Query(True)):
     """Mark a manual mask as approved or rejected after human review."""
     try:
         metadata = review_manual_mask(sample_id, approved=approved)

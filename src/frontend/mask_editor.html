@@ -132,6 +132,41 @@
             #status.error {
                 color: var(--danger);
             }
+
+            .review-controls {
+                display: flex;
+                gap: 8px;
+                margin-left: auto;
+            }
+
+            .review-button {
+                padding: 8px 12px;
+                font-size: 0.9rem;
+                border-radius: 6px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                cursor: pointer;
+                transition: transform 0.15s ease, box-shadow 0.2s ease;
+            }
+
+            .review-button.approve {
+                background: linear-gradient(130deg, #1f3428, #2d4a35);
+                color: var(--success);
+            }
+
+            .review-button.approve:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 0 24px rgba(72, 209, 140, 0.28);
+            }
+
+            .review-button.reject {
+                background: linear-gradient(130deg, #3a1f1f, #4a2d2d);
+                color: var(--danger);
+            }
+
+            .review-button.reject:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 0 24px rgba(255, 95, 109, 0.28);
+            }
         </style>
     </head>
     <body>
@@ -163,6 +198,10 @@
                 <label for="brush">Brush size:</label>
                 <input id="brush" type="range" min="1" max="50" value="8">
                 <span id="status"></span>
+                <div class="review-controls">
+                    <button id="btnApprove" class="review-button approve" title="Approve this mask">✓ Approve</button>
+                    <button id="btnReject" class="review-button reject" title="Reject this mask">✗ Reject</button>
+                </div>
             </div>
 
             <div class="canvas-container">
@@ -178,6 +217,8 @@
             const btnLoad = document.getElementById('btnLoad');
             const btnGetMask = document.getElementById('btnGetMask');
             const btnSave = document.getElementById('btnSave');
+            const btnApprove = document.getElementById('btnApprove');
+            const btnReject = document.getElementById('btnReject');
             const statusEl = document.getElementById('status');
 
             const baseCanvas = document.getElementById('baseCanvas');
@@ -291,6 +332,38 @@
                         setStatus('Save failed: ' + err.message, 'error');
                     }
                 }, 'image/png');
+            });
+
+            btnApprove.addEventListener('click', async () => {
+                const sid = sampleIdInput.value.trim();
+                if (!sid) {
+                    setStatus('Provide sample ID before approving', 'error');
+                    return;
+                }
+                setStatus('Approving mask...', '');
+                try {
+                    const res = await fetch(`/masks/${encodeURIComponent(sid)}/review?approved=true`, { method: 'POST' });
+                    if (!res.ok) throw new Error(await res.text());
+                    setStatus('✓ Mask approved', 'success');
+                } catch (err) {
+                    setStatus('Approval failed: ' + err.message, 'error');
+                }
+            });
+
+            btnReject.addEventListener('click', async () => {
+                const sid = sampleIdInput.value.trim();
+                if (!sid) {
+                    setStatus('Provide sample ID before rejecting', 'error');
+                    return;
+                }
+                setStatus('Rejecting mask...', '');
+                try {
+                    const res = await fetch(`/masks/${encodeURIComponent(sid)}/review?approved=false`, { method: 'POST' });
+                    if (!res.ok) throw new Error(await res.text());
+                    setStatus('✗ Mask rejected', 'error');
+                } catch (err) {
+                    setStatus('Rejection failed: ' + err.message, 'error');
+                }
             });
         </script>
     </body>
