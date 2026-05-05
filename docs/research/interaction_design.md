@@ -51,7 +51,7 @@ Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, zi
 - **Voice control**(Uzegbu, 2024): Bediening via stemcommando's. Hoewel volledig handsfree, is dit in een rumoerige omgeving (zoals een evenement of beurs) vaak te storingsgevoelig.
 - **Smartphone bediening**(Contributor, 2023): De gebruiker bestuurt het systeem via een webapp op de eigen telefoon. Dit voegt echter een extra drempel (scannen en inloggen) toe, wat de gebruikersdoorstroom kan vertragen.
 
-De eerste drie methodes zijn geselecteerd om verder te onderzoeken en te testen op hun bruikbaarheid binnen de specifieke opstelling van dit project.
+De eerste drie methodes zijn geselecteerd om verder te onderzoeken en te testen op hun bruikbaarheid binnen de specifieke opstelling van dit project. Dit is gedaan door middel van simpele prototypes. De gesture control en touch screen control zijn vervolgens getest op de AI020 conference.
 
 ### Gesture control
 
