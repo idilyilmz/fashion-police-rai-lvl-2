@@ -18,7 +18,7 @@ Fysieke (draadloze) knoppen blijken in de test het beste te functioneren. Deze m
 
 ### Hoofdvraag
 
-Welke interface methode werkt het beste voor het maken van een foto voor het classificeren van gebruikers op kledingstijl en het verbeteren van de classificatie in het Fashion Police project?
+Welke interface methode werkt het beste voor het maken van een foto voor het classificeren van gebruikers op kledingstijl en het corrigeren van de classificatie in het Fashion Police project?
 
 ### Deelvragen
 
@@ -46,7 +46,7 @@ Voor het interacteren met vergelijkbare systemen, zoals interactieve installatie
 - **Touch screen control**(Uzegbu, 2024): Een veelgebruikte en intuïtieve methode waarbij de interactie direct via een beeldscherm verloopt. Dit is laagdrempelig, maar vereist doorgaans wel dat de gebruiker de hardware kan aanraken.
 - **Fysieke knoppen/Keyboard control**: Het gebruik van externe (draadloze) knoppen of een afstandsbediening. Dit is een betrouwbare en robuuste methode die de gebruiker de vrijheid geeft om op elke gewenste afstand het systeem nauwkeurig te bedienen.
 
-Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, maar deze zijn wegens praktische beperkingen voor dit onderzoek buiten beschouwing gelaten:
+Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, zijn voor dit onderzoek uitgesloten. Di₮ omdat deze niet voldoen aan de requirements van het Fashion Police project.
 
 - **Voice control (Spraakbesturing)**(Uzegbu, 2024): Bediening via stemcommando's. Hoewel volledig handsfree, is dit in een rumoerige omgeving (zoals een evenement of beurs) vaak te storingsgevoelig.
 - **Smartphone bediening**(Contributor, 2023): De gebruiker bestuurt het systeem via een webapp op de eigen telefoon. Dit voegt echter een extra drempel (scannen en inloggen) toe, wat de gebruikersdoorstroom kan vertragen.
