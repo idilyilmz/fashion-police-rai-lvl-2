@@ -36,7 +36,7 @@ De manieren van interacteren met het systeem moeten aansluiten bij de behoefte v
 
 - Een trigger voor het maken van een foto.
 - De mogelijkheid voor de gebruiker om afstand te nemen van de camera van het systeem
-- Een manier om het systeem te verbeteren op de classificatie die gemaakt is.
+- Een manier om het systeem te corrigeren op de classificatie die gemaakt is.
 
 ## Welke interface methode zijn er publiek beschikbaar?
 
@@ -48,7 +48,7 @@ Voor het interacteren met vergelijkbare systemen, zoals interactieve installatie
 
 Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, zijn voor dit onderzoek uitgesloten. Di₮ omdat deze niet voldoen aan de requirements van het Fashion Police project.
 
-- **Voice control (Spraakbesturing)**(Uzegbu, 2024): Bediening via stemcommando's. Hoewel volledig handsfree, is dit in een rumoerige omgeving (zoals een evenement of beurs) vaak te storingsgevoelig.
+- **Voice control**(Uzegbu, 2024): Bediening via stemcommando's. Hoewel volledig handsfree, is dit in een rumoerige omgeving (zoals een evenement of beurs) vaak te storingsgevoelig.
 - **Smartphone bediening**(Contributor, 2023): De gebruiker bestuurt het systeem via een webapp op de eigen telefoon. Dit voegt echter een extra drempel (scannen en inloggen) toe, wat de gebruikersdoorstroom kan vertragen.
 
 De eerste drie methodes zijn geselecteerd om verder te onderzoeken en te testen op hun bruikbaarheid binnen de specifieke opstelling van dit project.
@@ -92,6 +92,11 @@ De fysieke knoppen zijn de beste manier van interacteren met het Fashion Police 
 Eventueel kan het gecombineerd worden met gesture control. Zo kan het systeem nog steeds goed gebruikt worden als de fysieke knoppen niet beschikbaar zijn. Door middel van gesture control kan namelijk nog steeds goed afstand genomen worden van de camera. Met deze methode is het alleen niet mogelijk het systeem te corrigeren.
 
 ## Conclusie
+
+De requirements voor de interface methode voor het Fashion Police project zijn: Een trigger voor het maken van een foto, de mogelijkheid om afstand te nemen van de camera en een manier om het systeem te corrigeren.
+
+Een aantal methodes die publiek beschikbaar en bruikbaar voor dit project zijn: Gesture control, touch screen control en fysieke knoppen/keyboard.
+Andere publiek beschikbare methodes die minder geschikt zijn voor Fashion Police zijn: Voice control, smartphone control.
 
 Gesture control is een goede manier van een foto maken. Alleen kan het systeem niet gecorrigeerd worden via deze methode.
 
