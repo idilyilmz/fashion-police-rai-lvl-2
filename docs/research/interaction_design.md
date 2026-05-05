@@ -46,7 +46,7 @@ Voor het interacteren met vergelijkbare systemen, zoals interactieve installatie
 - **Touch screen control**(Uzegbu, 2024): Een veelgebruikte en intuïtieve methode waarbij de interactie direct via een beeldscherm verloopt. Dit is laagdrempelig, maar vereist doorgaans wel dat de gebruiker de hardware kan aanraken.
 - **Fysieke knoppen/Keyboard control**: Het gebruik van externe (draadloze) knoppen of een afstandsbediening. Dit is een betrouwbare en robuuste methode die de gebruiker de vrijheid geeft om op elke gewenste afstand het systeem nauwkeurig te bedienen.
 
-Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, zijn voor dit onderzoek uitgesloten. Di₮ omdat deze niet voldoen aan de requirements van het Fashion Police project.
+Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, zijn voor dit onderzoek uitgesloten. Dit omdat deze niet voldoen aan de requirements van het Fashion Police project.
 
 - **Voice control**(Uzegbu, 2024): Bediening via stemcommando's. Hoewel volledig handsfree, is dit in een rumoerige omgeving (zoals een evenement of beurs) vaak te storingsgevoelig.
 - **Smartphone bediening**(Contributor, 2023): De gebruiker bestuurt het systeem via een webapp op de eigen telefoon. Dit voegt echter een extra drempel (scannen en inloggen) toe, wat de gebruikersdoorstroom kan vertragen.
