@@ -11,7 +11,7 @@ const backToCaptureBtn = document.getElementById('backToCaptureBtn');
 
 // Use current origin, useful if hosted
 const BASE_URL = window.location.origin;
-const RESULTS_AUTO_RETURN_MS = 20_000;
+const RESULTS_AUTO_RETURN_MS = 40_000;
 
 let resultsAutoReturnTimer = null;
 
