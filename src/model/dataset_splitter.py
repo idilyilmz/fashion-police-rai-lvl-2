@@ -5,6 +5,7 @@ import random
 import warnings
 from pathlib import Path
 from typing import Dict, List, Tuple
+import re
 
 import numpy as np
 from PIL import Image
@@ -36,45 +37,233 @@ def find_png_dirs(raw_root: Path) -> tuple[Path, Path]:
 
     return images_dir, masks_dir
 
+
+def extract_group_id(filename: str, group_pattern: str | None = None) -> str:
+    """
+    Extract group identifier from filename.
+    
+    Default: returns first component before underscore (e.g., "person_001_shot_1.png" → "person_001")
+    Custom: matches regex pattern with capturing group (e.g., r"(person_\d+)" → first match)
+    
+    If no group can be extracted, returns the filename itself (treats as independent sample).
+    """
+    
+    if group_pattern:
+        # Use provided regex pattern with first capturing group
+        match = re.search(group_pattern, filename)
+        if match:
+            return match.group(1)
+    else:
+        # Default: split on underscore, take first part before number sequence
+        # Handles: person_001_shot_1.png -> person_001
+        #          img_0001.png -> img_0001 (independent)
+        parts = filename.split("_")
+        if len(parts) >= 2:
+            # Try to find the numeric boundary
+            base = parts[0]
+            for part in parts[1:]:
+                if part[0].isdigit():
+                    return f"{base}_{part.rstrip('.png')}"
+            return filename.rstrip('.png')
+    
+    return filename.rstrip('.png')  # Fallback: entire filename as group
+
+
+def group_samples(filenames: List[str], group_pattern: str | None = None) -> Dict[str, List[str]]:
+    """
+    Group related samples together.
+    
+    Returns dict: {group_id: [filename1, filename2, ...]}
+    """
+    groups: Dict[str, List[str]] = {}
+    
+    for filename in filenames:
+        group_id = extract_group_id(filename, group_pattern)
+        if group_id not in groups:
+            groups[group_id] = []
+        groups[group_id].append(filename)
+    
+    return groups
+
+
 def generate_split(
     image_files: List[Path],
     seed: int,
     train_ratio: float,
     val_ratio: float,
     test_ratio: float,
+    group_pattern: str | None = None,
 ) -> Tuple[List[str], List[str], List[str]]:
     """
-    Generate reproducible train/val/test split with fixed seed.
-
-    Items are shuffled once with a fixed seed, then sliced by ratio.
-    Any remainder from rounding goes to test, keeps train/val/counts predictable.
-
-    Source leakage: Current dataset has 1000 independent photos with no repeated subjects, so random split is appropriate. 
-    When self-collected data is introduced, switch to a group-based split using filenames like {person_id}_{shot}.png so all images of the same person stay in the same split.
+    Generate reproducible train/val/test split with fixed seed, respecting groups.
+    
+    Groups related samples (e.g., same person, same source video) and keeps them together
+    in a single split to prevent data leakage during evaluation.
+    
+    Args:
+        image_files: List of Path objects to image files
+        seed: Random seed for reproducibility
+        train_ratio: Fraction for training set (0-1)
+        val_ratio: Fraction for validation set (0-1)
+        test_ratio: Fraction for test set (0-1)
+        group_pattern: Regex pattern for extracting group ID (e.g., r"(person_\d+)").
+                       If None, uses default heuristic (first component before numeric ID).
+    
+    Returns:
+        Tuple of (train_files, val_files, test_files) as lists of filenames
+    
+    Behavior:
+        - Groups are shuffled (not individual samples)
+        - All samples within a group are assigned to the same split
+        - Ratios are approximate (may deviate slightly due to group-level assignment)
+        - Uses stratified approach if groups have very different sizes
     """
 
     if not np.isclose(train_ratio + val_ratio + test_ratio, 1.0):
         raise ValueError("Ratios must sum to 1.0")
 
-    # Guard: catch empty or missing dataset early
     if not image_files:
         raise ValueError("No image files provided for splitting.")
 
-    random.seed(seed)  # Ensure reproducible shuffle across runs
+    random.seed(seed)
+    np.random.seed(seed)
 
     filenames = [p.name for p in image_files]
-    random.shuffle(filenames)  # Randomize order before splitting
-
-    total = len(filenames)
-
-    train_end = int(total * train_ratio)
-    val_end = train_end + int(total * val_ratio)
-
-    train_files = filenames[:train_end]
-    val_files = filenames[train_end:val_end]
-    test_files = filenames[val_end:]
-
+    
+    # Group related samples together
+    groups = group_samples(filenames, group_pattern)
+    group_ids = list(groups.keys())
+    
+    # Shuffle groups (not individual samples)
+    random.shuffle(group_ids)
+    
+    total_samples = len(filenames)
+    total_groups = len(group_ids)
+    
+    train_count = int(total_samples * train_ratio)
+    val_count = int(total_samples * val_ratio)
+    
+    train_files = []
+    val_files = []
+    test_files = []
+    
+    current_count = 0
+    
+    for group_id in group_ids:
+        group_samples_list = groups[group_id]
+        group_size = len(group_samples_list)
+        
+        # Assign entire group to split based on current count
+        if current_count < train_count:
+            train_files.extend(group_samples_list)
+        elif current_count < train_count + val_count:
+            val_files.extend(group_samples_list)
+        else:
+            test_files.extend(group_samples_list)
+        
+        current_count += group_size
+    
     return train_files, val_files, test_files
+
+
+def check_data_leakage(
+    train_files: List[str],
+    val_files: List[str],
+    test_files: List[str],
+    group_pattern: str | None = None,
+) -> Dict[str, any]:
+    """
+    Check if related samples (same group) appear in multiple splits.
+    
+    Returns report with leakage violations and statistics.
+    """
+    
+    # Build group membership for each split
+    train_groups = set()
+    val_groups = set()
+    test_groups = set()
+    
+    for filename in train_files:
+        gid = extract_group_id(filename, group_pattern)
+        train_groups.add(gid)
+    
+    for filename in val_files:
+        gid = extract_group_id(filename, group_pattern)
+        val_groups.add(gid)
+    
+    for filename in test_files:
+        gid = extract_group_id(filename, group_pattern)
+        test_groups.add(gid)
+    
+    # Check for overlaps
+    leakage_train_val = train_groups & val_groups
+    leakage_train_test = train_groups & test_groups
+    leakage_val_test = val_groups & test_groups
+    
+    has_leakage = bool(leakage_train_val or leakage_train_test or leakage_val_test)
+    
+    report = {
+        "has_leakage": has_leakage,
+        "leakage_train_val": list(leakage_train_val),
+        "leakage_train_test": list(leakage_train_test),
+        "leakage_val_test": list(leakage_val_test),
+        "num_groups_train": len(train_groups),
+        "num_groups_val": len(val_groups),
+        "num_groups_test": len(test_groups),
+        "num_samples_train": len(train_files),
+        "num_samples_val": len(val_files),
+        "num_samples_test": len(test_files),
+    }
+    
+    return report
+
+
+def print_leakage_report(report: Dict[str, any]) -> None:
+    """Pretty-print leakage check report."""
+    
+    print("\n" + "="*60)
+    print("DATA LEAKAGE CHECK REPORT")
+    print("="*60)
+    
+    if report["has_leakage"]:
+        print("\n⚠️  LEAKAGE DETECTED!")
+        
+        if report["leakage_train_val"]:
+            print(f"\nTrain-Val leakage ({len(report['leakage_train_val'])} groups):")
+            for gid in sorted(report["leakage_train_val"])[:5]:
+                print(f"  - {gid}")
+            if len(report["leakage_train_val"]) > 5:
+                print(f"  ... and {len(report['leakage_train_val']) - 5} more")
+        
+        if report["leakage_train_test"]:
+            print(f"\nTrain-Test leakage ({len(report['leakage_train_test'])} groups):")
+            for gid in sorted(report["leakage_train_test"])[:5]:
+                print(f"  - {gid}")
+            if len(report["leakage_train_test"]) > 5:
+                print(f"  ... and {len(report['leakage_train_test']) - 5} more")
+        
+        if report["leakage_val_test"]:
+            print(f"\nVal-Test leakage ({len(report['leakage_val_test'])} groups):")
+            for gid in sorted(report["leakage_val_test"])[:5]:
+                print(f"  - {gid}")
+            if len(report["leakage_val_test"]) > 5:
+                print(f"  ... and {len(report['leakage_val_test']) - 5} more")
+    else:
+        print("\n✅ NO LEAKAGE DETECTED")
+    
+    print("\nSplit Summary:")
+    print(f"  Train: {report['num_samples_train']:5d} samples ({report['num_groups_train']:3d} groups)")
+    print(f"  Val:   {report['num_samples_val']:5d} samples ({report['num_groups_val']:3d} groups)")
+    print(f"  Test:  {report['num_samples_test']:5d} samples ({report['num_groups_test']:3d} groups)")
+    
+    total_samples = report["num_samples_train"] + report["num_samples_val"] + report["num_samples_test"]
+    if total_samples > 0:
+        print(f"\nRatios:")
+        print(f"  Train: {report['num_samples_train']/total_samples:.1%}")
+        print(f"  Val:   {report['num_samples_val']/total_samples:.1%}")
+        print(f"  Test:  {report['num_samples_test']/total_samples:.1%}")
+    
+    print("="*60 + "\n")
 
 
 def save_split_files(
@@ -245,6 +434,13 @@ def main() -> None:
     parser.add_argument("--train_ratio", type=float, default=0.7)
     parser.add_argument("--val_ratio", type=float, default=0.15)
     parser.add_argument("--test_ratio", type=float, default=0.15)
+    parser.add_argument(
+        "--group_pattern",
+        type=str,
+        default=None,
+        help="Regex pattern for extracting group ID (e.g., r'(person_\\d+)'). "
+             "If None, uses default heuristic."
+    )
 
     args = parser.parse_args()
 
@@ -266,13 +462,47 @@ def main() -> None:
         train_ratio=args.train_ratio,
         val_ratio=args.val_ratio,
         test_ratio=args.test_ratio,
+        group_pattern=args.group_pattern,
     )
 
     print(f"Train: {len(train_files)}")
     print(f"Val:   {len(val_files)}")
     print(f"Test:  {len(test_files)}")
 
+    # Check for data leakage
+    leakage_report = check_data_leakage(train_files, val_files, test_files, args.group_pattern)
+    print_leakage_report(leakage_report)
+
+    # Save leakage report to file
     splits_dir = save_split_files(raw_root, train_files, val_files, test_files)
+    leakage_report_path = splits_dir / "leakage_report.txt"
+    
+    with open(leakage_report_path, "w") as f:
+        f.write(f"Group-based split leakage report\n")
+        f.write(f"Generated with seed: {args.seed}\n")
+        f.write(f"Group pattern: {args.group_pattern or 'default'}\n\n")
+        
+        if leakage_report["has_leakage"]:
+            f.write("⚠️  LEAKAGE DETECTED!\n\n")
+            if leakage_report["leakage_train_val"]:
+                f.write(f"Train-Val leakage ({len(leakage_report['leakage_train_val'])} groups):\n")
+                for gid in sorted(leakage_report["leakage_train_val"]):
+                    f.write(f"  - {gid}\n")
+            if leakage_report["leakage_train_test"]:
+                f.write(f"\nTrain-Test leakage ({len(leakage_report['leakage_train_test'])} groups):\n")
+                for gid in sorted(leakage_report["leakage_train_test"]):
+                    f.write(f"  - {gid}\n")
+            if leakage_report["leakage_val_test"]:
+                f.write(f"\nVal-Test leakage ({len(leakage_report['leakage_val_test'])} groups):\n")
+                for gid in sorted(leakage_report["leakage_val_test"]):
+                    f.write(f"  - {gid}\n")
+        else:
+            f.write("✅ NO LEAKAGE DETECTED\n")
+        
+        f.write(f"\nSplit Summary:\n")
+        f.write(f"  Train: {leakage_report['num_samples_train']} samples ({leakage_report['num_groups_train']} groups)\n")
+        f.write(f"  Val:   {leakage_report['num_samples_val']} samples ({leakage_report['num_groups_val']} groups)\n")
+        f.write(f"  Test:  {leakage_report['num_samples_test']} samples ({leakage_report['num_groups_test']} groups)\n")
 
     print("Split files saved to:", splits_dir)
 

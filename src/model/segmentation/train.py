@@ -35,11 +35,13 @@ from dataset import PeopleClothingDataset
 from dataset_splitter import (
     calculate_current_split_distribution,
     calculate_split_distribution,
+    check_data_leakage,
     check_split_ratio_deviation,
     compute_pixel_distribution_9_classes,
     find_png_dirs,
     generate_split,
     load_split_entries,
+    print_leakage_report,
     save_split_files,
 )
 from augmentation.augmentations import get_train_transforms, get_val_transforms
@@ -58,7 +60,8 @@ def ensure_splits_exist(
     test_ratio: float,
     seed: int = 42,
     force_regenerate: bool = False,
-    split_deviation_threshold: float = 0.05, 
+    split_deviation_threshold: float = 0.05,
+    group_pattern: str | None = None,
 ) -> None:
 
     splits_dir = dataset_root / "splits"
@@ -109,6 +112,7 @@ def ensure_splits_exist(
         train_ratio=train_ratio,
         val_ratio=val_ratio,
         test_ratio=test_ratio,
+        group_pattern=group_pattern,
     )
 
     save_split_files(dataset_root, train_files, val_files, test_files)
@@ -119,6 +123,15 @@ def ensure_splits_exist(
         f"val={len(val_files)} ({current_ratios['val']:.2%}), "
         f"test={len(test_files)} ({current_ratios['test']:.2%})"
     )
+
+    leakage_report = check_data_leakage(train_files, val_files, test_files, group_pattern)
+    print_leakage_report(leakage_report)
+    if leakage_report["has_leakage"]:
+        raise RuntimeError(
+            "Data leakage detected: gerelateerde samples zijn verdeeld over meerdere splits. "
+            "Zie het leakage rapport hierboven voor details."
+        )
+
     log("Dataset splits generated")
 
 def collate_batch(batch):
@@ -260,7 +273,8 @@ def train() -> None:
         train_ratio=split_ratios["train"],
         val_ratio=split_ratios["val"],
         test_ratio=split_ratios["test"],
-        split_deviation_threshold=float(config.get("split_deviation_threshold", 0.05))
+        split_deviation_threshold=float(config.get("split_deviation_threshold", 0.05)),
+        group_pattern=config.get("group_pattern", None),
     )
 
     train_dataset = PeopleClothingDataset(

@@ -6,9 +6,12 @@ from unittest.mock import patch
 from dataset_splitter import (
     calculate_current_split_distribution,
     calculate_split_distribution,
+    check_data_leakage,
     check_split_ratio_deviation,
+    extract_group_id,
     find_png_dirs,
     generate_split,
+    group_samples,
     load_split_entries,
     save_split_files,
     mask_path_from_image,
@@ -233,3 +236,162 @@ class TestComputePixelDistribution:
         masks_dir.mkdir()
         with pytest.raises(FileNotFoundError, match="Mask not found"):
             compute_pixel_distribution_9_classes(masks_dir, ["img_0001.png"])
+
+
+# --- extract_group_id tests ---
+
+class TestExtractGroupId:
+    def test_default_extracts_base_and_numeric_id(self):
+        assert extract_group_id("person_001_shot_1.png") == "person_001"
+
+    def test_default_independent_sample_returns_img_id(self):
+        assert extract_group_id("img_0001.png") == "img_0001"
+
+    def test_custom_pattern_extracts_match(self):
+        result = extract_group_id("person_042_front.png", group_pattern=r"(person_\d+)")
+        assert result == "person_042"
+
+    def test_custom_pattern_no_match_falls_back_to_stem(self):
+        result = extract_group_id("img_0001.png", group_pattern=r"(person_\d+)")
+        assert result == "img_0001"
+
+    def test_different_person_ids_give_different_group_ids(self):
+        assert extract_group_id("person_001_front.png") != extract_group_id("person_002_front.png")
+
+    def test_same_person_different_shots_give_same_group_id(self):
+        id_a = extract_group_id("person_001_front.png")
+        id_b = extract_group_id("person_001_back.png")
+        assert id_a == id_b
+
+
+# --- group_samples tests ---
+
+class TestGroupSamples:
+    def test_groups_related_filenames_with_pattern(self):
+        filenames = [
+            "person_001_front.png",
+            "person_001_back.png",
+            "person_002_front.png",
+        ]
+        groups = group_samples(filenames, group_pattern=r"(person_\d+)")
+        assert set(groups["person_001"]) == {"person_001_front.png", "person_001_back.png"}
+        assert groups["person_002"] == ["person_002_front.png"]
+
+    def test_independent_samples_each_in_own_group(self):
+        filenames = ["img_0001.png", "img_0002.png", "img_0003.png"]
+        groups = group_samples(filenames)
+        assert len(groups) == 3
+
+    def test_all_filenames_are_included(self):
+        filenames = ["person_001_a.png", "person_001_b.png", "person_002_a.png"]
+        groups = group_samples(filenames, group_pattern=r"(person_\d+)")
+        all_in_groups = [f for members in groups.values() for f in members]
+        assert sorted(all_in_groups) == sorted(filenames)
+
+
+# --- group integrity in generate_split tests ---
+
+class TestGroupBasedSplitting:
+    def test_group_members_stay_together(self):
+        """All images of the same person must land in the same split."""
+        files = []
+        for person_id in range(1, 21):
+            for shot in range(3):
+                files.append(Path(f"dataset/person_{person_id:03d}_shot_{shot}.png"))
+
+        train, val, test = generate_split(
+            files,
+            seed=42,
+            train_ratio=0.7,
+            val_ratio=0.15,
+            test_ratio=0.15,
+            group_pattern=r"(person_\d+)",
+        )
+
+        train_groups = {extract_group_id(f, r"(person_\d+)") for f in train}
+        val_groups = {extract_group_id(f, r"(person_\d+)") for f in val}
+        test_groups = {extract_group_id(f, r"(person_\d+)") for f in test}
+
+        assert len(train_groups & val_groups) == 0, "Leakage between train and val"
+        assert len(train_groups & test_groups) == 0, "Leakage between train and test"
+        assert len(val_groups & test_groups) == 0, "Leakage between val and test"
+
+    def test_each_sample_appears_exactly_once(self):
+        """No sample is dropped or duplicated when using group-based splitting."""
+        files = []
+        for person_id in range(1, 11):
+            for shot in range(5):
+                files.append(Path(f"dataset/person_{person_id:03d}_shot_{shot}.png"))
+
+        train, val, test = generate_split(
+            files,
+            seed=42,
+            train_ratio=0.7,
+            val_ratio=0.15,
+            test_ratio=0.15,
+            group_pattern=r"(person_\d+)",
+        )
+
+        all_assigned = train + val + test
+        assert len(all_assigned) == len(files)
+        assert len(set(all_assigned)) == len(all_assigned), "Duplicate samples found"
+
+
+# --- check_data_leakage tests ---
+
+class TestCheckDataLeakage:
+    def test_no_leakage_when_groups_are_separate(self):
+        train = ["person_001_front.png", "person_001_back.png"]
+        val = ["person_002_front.png"]
+        test = ["person_003_front.png"]
+
+        report = check_data_leakage(train, val, test, group_pattern=r"(person_\d+)")
+
+        assert not report["has_leakage"]
+        assert report["leakage_train_val"] == []
+        assert report["leakage_train_test"] == []
+        assert report["leakage_val_test"] == []
+
+    def test_detects_train_val_leakage(self):
+        train = ["person_001_front.png"]
+        val = ["person_001_back.png"]
+        test = ["person_002_front.png"]
+
+        report = check_data_leakage(train, val, test, group_pattern=r"(person_\d+)")
+
+        assert report["has_leakage"]
+        assert "person_001" in report["leakage_train_val"]
+
+    def test_detects_train_test_leakage(self):
+        train = ["person_001_front.png"]
+        val = ["person_002_front.png"]
+        test = ["person_001_back.png"]
+
+        report = check_data_leakage(train, val, test, group_pattern=r"(person_\d+)")
+
+        assert report["has_leakage"]
+        assert "person_001" in report["leakage_train_test"]
+
+    def test_detects_val_test_leakage(self):
+        train = ["person_003_front.png"]
+        val = ["person_001_front.png"]
+        test = ["person_001_back.png"]
+
+        report = check_data_leakage(train, val, test, group_pattern=r"(person_\d+)")
+
+        assert report["has_leakage"]
+        assert "person_001" in report["leakage_val_test"]
+
+    def test_report_sample_and_group_counts(self):
+        train = ["person_001_front.png", "person_001_back.png"]
+        val = ["person_002_front.png"]
+        test = ["person_003_front.png"]
+
+        report = check_data_leakage(train, val, test, group_pattern=r"(person_\d+)")
+
+        assert report["num_samples_train"] == 2
+        assert report["num_samples_val"] == 1
+        assert report["num_samples_test"] == 1
+        assert report["num_groups_train"] == 1
+        assert report["num_groups_val"] == 1
+        assert report["num_groups_test"] == 1
