@@ -11,7 +11,6 @@ Wij hebben een Fashion Police‑app gemaakt die beelden van personen verwerkt en
 Wij hebben dit onderzoek binnen de projectgroep opgezet rond een prototype webapplicatie met bijbehorende backend(s) en dataset.
 
 - Organisatie: studentproject / onderzoeksgroep
-- Organisatie: studentproject / onderzoeksgroep
 - Frontend: prototype UI — eenvoudige HTML/CSS of server‑rendered templates (geen volledige SPA). Eventueel lichte JavaScript voor upload/preview.
 - Backend: Python‑gebaseerde services (zie `main.py` / `src/`); ML‑pipeline draait lokaal in een virtualenv. Modelbestanden in de repo tonen gebruik van PyTorch/YOLO (bijv. `yolo11n.pt`).
 - Model & ML stack: PyTorch / YOLO‑gebaseerde modellen (lokale .pt checkpoints), script‑based preprocessing en inferentie.
@@ -93,7 +92,6 @@ Verantwoord ontwerpen binnen het Fashion Police-project betekent hier dat de app
 **Methode:** literatuuronderzoek, analyse van richtlijnen en theorie, koppeling met de eerder gemaakte risicoanalyse
 
 ![Risico‑matrix: impact vs waarschijnlijkheid](./images/risk-matrix.svg)
-_Figuur: risico‑matrix — snel overzicht van welke risico's prioriteit hebben._
 
 ## Deelvraag 3
 Welke risico’s uit de eerder gemaakte analyse zijn het belangrijkst voor de Fashion Police-app die we hebben gemaakt en hoe werken die door in het ontwerp?
@@ -154,7 +152,6 @@ De grootste aandachtspunten in het ontwerp van Fashion Police komen nu rechtstre
 **Methode:** risicoanalyse, threat modelling, literatuuronderzoek, koppeling met de eerdere analyse
 
 ![Top risico's - prioriteitsoverzicht](./images/top-risks.svg)
-_Figuur: schematische weergave van top‑3 risico's (herkenbaarheid, bias, interpretatie)._ 
 
 ## Deelvraag 4
 Welke ontwerpkeuzes en maatregelen lossen de belangrijkste risico’s uit de analyse op en maken de Fashion Police-applicatie beter voor de versie die wij hebben gemaakt?

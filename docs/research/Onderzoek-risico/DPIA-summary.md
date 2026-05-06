@@ -24,8 +24,8 @@ De Fashion Police applicatie analyseert beelden van personen om kledingkenmerken
 
 | Risico | Beschrijving | Impact | Waarschijnlijkheid |
 |---|---|---|---|
-| Herkenbare gezichten in opslag | Beelden met herkenbare gezichten kunnen uitlekken | Hoog (privacy-inbreuk) | Gemiddeld |
-| Ongeautoriseerde toegang | Iemand zonder toestemming beelden of resultaten inzien | Hoog (vertrouwensbreuk) | Laag (klein project) |
+| Herkenbare gezichten in opslag | Beelden met herkenbare gezichten kunnen uitlekken | Hoog  | Gemiddeld |
+| Ongeautoriseerde toegang | Iemand zonder toestemming beelden of resultaten inzien | Hoog | Laag (klein project) |
 | Bias in classificatie | Model discrimineert bepaalde groepen | Gemiddeld (reputatie + ethiek) | Gemiddeld |
 | Verkeerde interpretatie | Gebruiker neemt uitkomst te serieus | Gemiddeld (misuse) | Hoog |
 
@@ -34,7 +34,7 @@ De Fashion Police applicatie analyseert beelden van personen om kledingkenmerken
 | Risico | Beschrijving | Impact | Waarschijnlijkheid |
 |---|---|---|---|
 | Langdurige bewaring | Beelden langer opgeslagen dan nodig | Laag-Gemiddeld (data hoarding) | Gemiddeld |
-| Onnauwkeurige logs | Logs bevatten gevoelige informatie | Laag (kan uitlukken) | Laag |
+| Onnauwkeurige logs | Logs bevatten gevoelige informatie | Laag (kan uitlekken) | Laag |
 | Datalekken in transit | Beelden niet veilig verzonden | Gemiddeld | Laag |
 
 ---

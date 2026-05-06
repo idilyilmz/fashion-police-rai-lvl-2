@@ -22,21 +22,20 @@ Kort overzicht: dit bestand verzamelt per geïdentificeerd risico de mogelijke o
 
 ---
 
-### Technische specificaties (kort)
+### Technische specificaties
 
 - Anonimisering: face blur met OpenCV + crop op kleding bounding box (yolo/person segmentatie). 
 - Bewaartermijnen: afgeleide kenmerken: 7 dagen standaard; review na feedback. Bronbeelden: direct verwijderen na verwerking, of maximaal 24 uur als noodzakelijk.
 - Logging: alleen operationele events (timestamp, action, non‑sensitive id); geen afbeeldingen of herkenbare metadata in logs.
 - Toegang: simpele role‑based toegang (ontwikkelaar / reviewer). Gebruik filesystem perms in prototype.
 
-### Acceptatiecriteria (voor docent/TA)
-
+### Acceptatiecriteria 
 - Geen herkenbare gezichten in opgeslagen dataset (visuele steekproef of hash‑check).
 - Bias‑rapport aanwezig: per‑groep F1/accuracy en geen >15% verschil
 - Bewaartermijn wordt technisch afgedwongen (cron job of cleanup script).
 - Uitleg zichtbaar in UI bij elke voorspelling; menselijke review mogelijk.
 
-### Implementatie‑taken (kort) — prioriteit
+### Implementatie‑taken
 
 1. Maak POC‑anonimiseringsscript (prio: hoog)
 2. Voeg cleanup script toe voor automatische verwijdering na 7 dagen (prio: middel)
