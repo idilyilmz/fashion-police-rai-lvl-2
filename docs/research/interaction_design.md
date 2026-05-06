@@ -106,6 +106,6 @@ De fysieke knoppen zijn de beste manier van interacteren met het Fashion Police 
 
 ## Bronvermelding
 
-Admin. (2025, November 11). A practical guide to interaction model design. MLTech Soft. <https://mltechsoft.com/blog/practical-guide-interaction-model-design/>
-Uzegbu, C. (2024, August 7). Interaction in HCI: Principles, types, and examples - LogRocket Blog. LogRocket Blog. <https://blog.logrocket.com/ux-design/interaction-hci-principles-types-examples/>
+Admin. (2025, November 11). A practical guide to interaction model design. MLTech Soft. <https://mltechsoft.com/blog/practical-guide-interaction-model-design/>  
+Uzegbu, C. (2024, August 7). Interaction in HCI: Principles, types, and examples - LogRocket Blog. LogRocket Blog. <https://blog.logrocket.com/ux-design/interaction-hci-principles-types-examples/>  
 Contributor, T. (2023, April 11). mobile UI (mobile user interface). Search Mobile Computing. <https://www.techtarget.com/searchmobilecomputing/definition/mobile-UI-mobile-user-interface?utm_source=chatgpt.com>
