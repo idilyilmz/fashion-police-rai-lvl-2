@@ -66,11 +66,15 @@ async def predict_mask(file: UploadFile = File(...), sample_id: Optional[str] = 
 
     # preprocess + predict (model already loaded at startup)
     tensor, original_image = pre_process(image_bytes, _config)
-    mask_array = predict(tensor)
+    mask_array, annotated_image = predict(tensor)
 
     # visualize
-    mask_image = mask_to_image(mask_array)
-    overlay_image = overlay_mask(original_image, mask_image)
+    if annotated_image is not None:
+        overlay_image = Image.fromarray(annotated_image)
+        mask_image = mask_to_image(mask_array)
+    else:
+        mask_image = mask_to_image(mask_array)
+        overlay_image = overlay_mask(original_image, mask_image)
 
     return JSONResponse({
         "mask": image_to_base64(mask_image),
