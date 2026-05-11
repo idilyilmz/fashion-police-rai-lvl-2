@@ -5,9 +5,10 @@ const statusText = document.getElementById('statusText');
 const errorDiv = document.getElementById('error');
 const feedPlaceholder = document.getElementById('feedPlaceholder');
 const cameraFeed = document.getElementById('cameraFeed');
+const imageModal = document.getElementById('imageModal');
+const overlayImage = document.getElementById('overlayImage');
+const closeModalBtn = document.getElementById('closeModalBtn');
 const loadingDiv = document.getElementById('loading');
-const resultsDiv = document.getElementById('results');
-const backToCaptureBtn = document.getElementById('backToCaptureBtn');
 
 // Use current origin, useful if hosted
 const BASE_URL = window.location.origin;
@@ -24,8 +25,7 @@ function cancelResultsAutoReturn() {
 
 function returnToCaptureView() {
     cancelResultsAutoReturn();
-    document.body.classList.remove('results-open');
-    resultsDiv.style.display = 'none';
+    imageModal.style.display = 'none';
 }
 
 function scheduleResultsAutoReturn() {
@@ -116,7 +116,6 @@ async function takePictureAndSegment() {
     snapshotBtn.disabled = true;
     returnToCaptureView();
     loadingDiv.style.display = "flex";
-    resultsDiv.style.display = "none";
     errorDiv.style.display = "none";
 
     try {
@@ -130,9 +129,6 @@ async function takePictureAndSegment() {
         if(blob.size === 0){
              throw new Error(`Failed to capture specific frame`)
         }
-        
-        // Render into original snapshot
-        document.getElementById("originalImage").src = URL.createObjectURL(blob);
         
         // Predict
         const formData = new FormData();
@@ -157,16 +153,11 @@ async function takePictureAndSegment() {
         const data = await predictResponse.json();
 
         // Display results
-        const maskSrc = `data:image/png;base64,${data.mask}`;
         const overlaySrc = `data:image/png;base64,${data.overlay}`;
 
-        document.getElementById("maskImage").src = maskSrc;
-        document.getElementById("overlayImage").src = overlaySrc;
-        document.getElementById("downloadMask").href = maskSrc;
-        document.getElementById("downloadOverlay").href = overlaySrc;
+        overlayImage.src = overlaySrc;
+        imageModal.style.display = "flex";
 
-        resultsDiv.style.display = "flex";
-        document.body.classList.add('results-open');
         scheduleResultsAutoReturn();
     } catch (err) {
         console.error(err);
@@ -184,7 +175,7 @@ startBtn.addEventListener('click', startStream);
 stopBtn.addEventListener('click', stopStream);
 snapshotBtn.addEventListener('click', takePictureAndSegment);
 cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking video also take a photo!
-backToCaptureBtn.addEventListener('click', returnToCaptureView);
+closeModalBtn.addEventListener('click', returnToCaptureView);
 
 document.addEventListener('keydown', (event) => {
     const hasNoModifiers = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;

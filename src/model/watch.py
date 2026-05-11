@@ -78,10 +78,14 @@ def run_segmentation_inference(
 
     image_bytes = image_path.read_bytes()
     tensor, original_image = pre_process(image_bytes, config)
-    mask_array = predict(tensor)
+    mask_array, annotated_image = predict(tensor)
 
-    mask_image = mask_to_image(mask_array)
-    overlay_image = overlay_mask(original_image, mask_image)
+    if annotated_image is not None:
+        overlay_image = Image.fromarray(annotated_image)
+        mask_image = mask_to_image(mask_array)
+    else:
+        mask_image = mask_to_image(mask_array)
+        overlay_image = overlay_mask(original_image, mask_image)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     mask_path = output_dir / f"{image_path.stem}_mask.png"

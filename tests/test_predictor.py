@@ -122,4 +122,5 @@ def predicted_mask():
     with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()), \
          patch("src.model.segmentation.predictor.Path.exists", autospec=True, side_effect=fake_exists):
         load_model(CONFIG)
-    return predict(tensor)
+    mask_array, _ = predict(tensor)
+    return mask_array
