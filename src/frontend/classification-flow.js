@@ -233,7 +233,7 @@ startBtn.addEventListener('click', startStream);
 stopBtn.addEventListener('click', stopStream);
 snapshotBtn.addEventListener('click', takePictureAndSegment);
 cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking video also take a photo!
-backToCaptureBtn.addEventListener('click', returnToCaptureView);
+closeModalBtn.addEventListener('click', returnToCaptureView);  // Close button for modal
 errorDiv.addEventListener('click', dismissError);  // Allow clicking error to dismiss it
 
 document.addEventListener('keydown', (event) => {

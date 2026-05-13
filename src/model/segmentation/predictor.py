@@ -214,7 +214,7 @@ def load_model(config):
    return _model
 
 def predict(tensor):
-  """Runs tensor through model, return class-index mask as numpy array and optionally plotted image if YOLO."""
+  """Runs tensor through model, return class-index mask as numpy array."""
 
   global _device, _model_kind
 
@@ -239,17 +239,10 @@ def predict(tensor):
    semantic_mask = np.zeros((h, w), dtype=np.int8)
    
    if not results:
-      return semantic_mask, None
+      return semantic_mask
 
    result = results[0]
-   import cv2
-   rendered_bgr = result.plot(conf=True, labels=True)
-   annotated_image = cv2.cvtColor(rendered_bgr, cv2.COLOR_BGR2RGB)
 
-   if result.masks is None or result.boxes is None:
-      return semantic_mask, annotated_image
-
-   result = results[0]
    if result.masks is None or result.boxes is None:
       return semantic_mask
 
@@ -269,7 +262,7 @@ def predict(tensor):
          semantic_class = 8
       semantic_mask[instance_mask] = semantic_class
 
-   return semantic_mask, annotated_image
+   return semantic_mask
 
   tensor = tensor.to(_device) # ensure tensor is on same device as model
 
