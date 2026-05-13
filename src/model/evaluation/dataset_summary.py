@@ -1,9 +1,155 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
 from pathlib import Path
 import json
 import csv
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
+
+
+@dataclass
+class PipelineRunReport:
+    """Aggregated pipeline statistics for one dataset-creation run.
+
+    Attributes:
+        run_id:                    Identifier for this run (timestamp-based).
+        run_dir:                   Output directory where crops are saved.
+        started_at:                ISO-8601 UTC timestamp when the run started.
+        total_generated:           Samples that were approved and saved.
+        filtered_overlap:          Detections removed because of bounding-box overlap.
+        filtered_small:            Detections removed because they were too small.
+        filtered_no_id:            Detections removed because they had no tracking ID.
+        filtered_waiting_stability: Detections removed while waiting for stable frames.
+        filtered_seen:             Detections skipped as already-seen duplicates.
+        filtered_not_standing:     Detections removed because the pose was not standing.
+    """
+
+    run_id: str
+    run_dir: str
+    started_at: str
+    total_generated: int = field(default=0)
+    filtered_overlap: int = field(default=0)
+    filtered_small: int = field(default=0)
+    filtered_no_id: int = field(default=0)
+    filtered_waiting_stability: int = field(default=0)
+    filtered_seen: int = field(default=0)
+    filtered_not_standing: int = field(default=0)
+
+    @property
+    def total_filtered(self) -> int:
+        return (
+            self.filtered_overlap
+            + self.filtered_small
+            + self.filtered_no_id
+            + self.filtered_waiting_stability
+            + self.filtered_seen
+            + self.filtered_not_standing
+        )
+
+
+def create_run_report(run_dir: str | Path, run_id: str | None = None) -> PipelineRunReport:
+    """Create a new pipeline run report for the given output directory."""
+    now = datetime.now(timezone.utc)
+    rid = run_id or now.strftime("%Y%m%d_%H%M%S")
+    return PipelineRunReport(
+        run_id=rid,
+        run_dir=str(run_dir),
+        started_at=now.isoformat(),
+    )
+
+
+def accumulate_run_stats(
+    report: PipelineRunReport,
+    *,
+    generated: int,
+    filtered_overlap: int = 0,
+    filtered_small: int = 0,
+    filtered_no_id: int = 0,
+    filtered_waiting_stability: int = 0,
+    filtered_seen: int = 0,
+    filtered_not_standing: int = 0,
+) -> None:
+    """Add one frame's pipeline statistics to the run report.
+
+    Intended to be called once per frame with the counts from
+    PersonDatasetSelectionResult:
+
+        accumulate_run_stats(
+            report,
+            generated=len(saved_records),
+            filtered_overlap=result.skipped_overlap_or_other,
+            filtered_small=result.skipped_small,
+            filtered_no_id=result.skipped_no_id,
+            filtered_waiting_stability=result.skipped_wait,
+            filtered_seen=result.skipped_seen,
+            filtered_not_standing=result.skipped_not_standing,
+        )
+    """
+    report.total_generated += generated
+    report.filtered_overlap += filtered_overlap
+    report.filtered_small += filtered_small
+    report.filtered_no_id += filtered_no_id
+    report.filtered_waiting_stability += filtered_waiting_stability
+    report.filtered_seen += filtered_seen
+    report.filtered_not_standing += filtered_not_standing
+
+
+def export_pipeline_run_report(
+    report: PipelineRunReport,
+    output_dir: str | Path | None = None,
+) -> tuple[Path, Path]:
+    """Save the pipeline run report as JSON and CSV alongside the dataset output.
+
+    Args:
+        report:     The run report to save.
+        output_dir: Directory to write files into. Defaults to report.run_dir.
+
+    Returns:
+        Tuple of (json_path, csv_path).
+    """
+    save_dir = Path(output_dir) if output_dir is not None else Path(report.run_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+
+    json_path = save_dir / "pipeline_run_report.json"
+    csv_path = save_dir / "pipeline_run_report.csv"
+
+    data = {
+        "run_id": report.run_id,
+        "run_dir": report.run_dir,
+        "started_at": report.started_at,
+        "total_generated": report.total_generated,
+        "total_filtered": report.total_filtered,
+        "filtered_breakdown": {
+            "overlap": report.filtered_overlap,
+            "small_detection": report.filtered_small,
+            "no_tracking_id": report.filtered_no_id,
+            "waiting_stability": report.filtered_waiting_stability,
+            "duplicate_seen": report.filtered_seen,
+            "not_standing": report.filtered_not_standing,
+        },
+    }
+
+    with json_path.open("w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+    with csv_path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["metric", "value"])
+        writer.writerow(["run_id", report.run_id])
+        writer.writerow(["run_dir", report.run_dir])
+        writer.writerow(["started_at", report.started_at])
+        writer.writerow(["total_generated", report.total_generated])
+        writer.writerow(["total_filtered", report.total_filtered])
+        writer.writerow(["filtered_overlap", report.filtered_overlap])
+        writer.writerow(["filtered_small_detection", report.filtered_small])
+        writer.writerow(["filtered_no_tracking_id", report.filtered_no_id])
+        writer.writerow(["filtered_waiting_stability", report.filtered_waiting_stability])
+        writer.writerow(["filtered_duplicate_seen", report.filtered_seen])
+        writer.writerow(["filtered_not_standing", report.filtered_not_standing])
+
+    return json_path, csv_path
 
 
 def find_images(directory: str) -> List[Path]:

@@ -27,6 +27,8 @@ async function runPrediction() {
 	const file = fileInput.files[0];
 	if (!file) return;
 
+	const sampleId = document.getElementById("sampleId").value.trim();
+
 	// Show loading state.
 	predictButton.disabled = true;
 	document.getElementById("loading").style.display = "block";
@@ -37,7 +39,8 @@ async function runPrediction() {
 		const formData = new FormData();
 		formData.append("file", file);
 
-		const response = await fetch("/predict", {
+		const url = sampleId ? `/predict?sample_id=${encodeURIComponent(sampleId)}` : "/predict";
+		const response = await fetch(url, {
 			method: "POST",
 			body: formData,
 		});
@@ -64,6 +67,10 @@ async function runPrediction() {
 		document.getElementById("downloadMask").href = maskSrc;
 		document.getElementById("downloadOverlay").href = overlaySrc;
 
+		if (sampleId) {
+			await updateMaskStatus(sampleId, data);
+		}
+
 		document.getElementById("results").style.display = "flex";
 	} catch (err) {
 		document.getElementById("error").textContent = `Error: ${err.message}`;
@@ -71,5 +78,27 @@ async function runPrediction() {
 	} finally {
 		document.getElementById("loading").style.display = "none";
 		predictButton.disabled = false;
+	}
+}
+
+async function updateMaskStatus(sampleId, predictionData) {
+	try {
+		const statusRes = await fetch(`/masks/${encodeURIComponent(sampleId)}/status`);
+		if (statusRes.ok) {
+			const status = await statusRes.json();
+			let statusHtml = '';
+			if (status.is_manual || predictionData.used_manual) {
+				statusHtml = `<div style="background: #fff3cd; border: 1px solid #ffc107; padding: 8px; border-radius: 4px;">
+					<strong>✓ Manual mask</strong> (version ${status.version || 1}) - Last edited: ${status.edited_at ? new Date(status.edited_at).toLocaleString() : 'Unknown'}
+				</div>`;
+			} else {
+				statusHtml = `<div style="background: #d1ecf1; border: 1px solid #17a2b8; padding: 8px; border-radius: 4px;">
+					<strong>ℹ Automatic mask</strong> - Ready for manual editing at /mask_editor.html
+				</div>`;
+			}
+			document.getElementById("maskStatus").innerHTML = statusHtml;
+		}
+	} catch (err) {
+		console.warn('Could not fetch mask status:', err);
 	}
 }

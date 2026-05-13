@@ -11,7 +11,7 @@ from PIL import Image
 # make sure project root is on the path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.model.segmentation.predictor import pre_process, load_model, predict
+from src.model.segmentation.predictor import pre_process, load_model, predict, _resolve_segmentation_model_path
 
 @pytest.fixture(autouse=True)
 def reset_model():
@@ -77,21 +77,41 @@ def make_fake_checkpoint():
     model = get_model(num_classes=9)
     return {"model_state_dict": model.state_dict()}
 
+def fake_exists(self):
+    # self is the Path instance
+    if "best_model_20260316_183413.pth" in self.name:
+        return True
+    return False
+
 def test_load_model_returns_something():
-    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()):
+    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()), \
+         patch("src.model.segmentation.predictor.Path.exists", autospec=True, side_effect=fake_exists):
         model = load_model(CONFIG)
     assert model is not None
 
 def test_load_model_is_singleton():
-    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()):
+    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()), \
+         patch("src.model.segmentation.predictor.Path.exists", autospec=True, side_effect=fake_exists):
         model1 = load_model(CONFIG)
         model2 = load_model(CONFIG)
     assert model1 is model2
 
 def test_load_model_is_in_eval_mode():
-    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()):
+    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()), \
+         patch("src.model.segmentation.predictor.Path.exists", autospec=True, side_effect=fake_exists):
         model = load_model(CONFIG)
     assert not model.training
+
+def test_resolve_model_path_allows_both_names():
+    # As long as it doesn't raise FileNotFoundError for these names, we consider them allowed.
+    with patch("src.model.segmentation.predictor.Path.exists", return_value=False):
+        # We need Path.exists() to be False for preferred and checkpoint to test the name validation alone
+        _resolve_segmentation_model_path("checkpoints/segmentation_model/best.pt")
+        _resolve_segmentation_model_path("checkpoints/segmentation_model/best_model_20260316_183413.pth")
+    
+    with pytest.raises(FileNotFoundError, match="must be best.pt or best_model_20260316_183413.pth"):
+        with patch("src.model.segmentation.predictor.Path.exists", return_value=False):
+            _resolve_segmentation_model_path("checkpoints/segmentation_model/invalid_name.pth")
 
 # -- predict (gemockt) --
 
@@ -99,6 +119,8 @@ def test_load_model_is_in_eval_mode():
 def predicted_mask():
     image_bytes = make_dummy_image_bytes()
     tensor, _ = pre_process(image_bytes, CONFIG)
-    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()):
+    with patch("src.model.segmentation.predictor.torch.load", return_value=make_fake_checkpoint()), \
+         patch("src.model.segmentation.predictor.Path.exists", autospec=True, side_effect=fake_exists):
         load_model(CONFIG)
-    return predict(tensor)
+    mask_array, _ = predict(tensor)
+    return mask_array

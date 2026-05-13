@@ -40,16 +40,52 @@ def run_segmentation_inference(
     """Run segmentation inference for one image and save mask + overlay outputs."""
     from src.model.segmentation.predictor import load_model, pre_process, predict
     from src.model.segmentation.visualizer import mask_to_image, overlay_mask
+    from PIL import Image
+    import io
 
     config = _load_segmentation_config()
     load_model(config)
 
+    # If a manual mask exists for this sample (derived from the filename stem), use it instead.
+    try:
+        from src.model.mask_edit import manual_mask_image_path, normalize_sample_id
+
+        try:
+            sample_id = normalize_sample_id(image_path.stem)
+        except Exception:
+            sample_id = image_path.stem
+
+        manual_path = manual_mask_image_path(sample_id)
+        if manual_path.exists():
+            # Use manual mask directly and produce overlay.
+            img_bytes = image_path.read_bytes()
+            original = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+            mask_img = Image.open(manual_path).convert("RGB")
+
+            overlay_img = overlay_mask(original, mask_img)
+
+            output_dir.mkdir(parents=True, exist_ok=True)
+            mask_path = output_dir / f"{image_path.stem}_mask.png"
+            overlay_path = output_dir / f"{image_path.stem}_overlay.png"
+
+            mask_img.save(mask_path)
+            overlay_img.save(overlay_path)
+
+            return {"mask_path": str(mask_path), "overlay_path": str(overlay_path), "used_manual": True}
+    except Exception:
+        # If anything goes wrong checking manual mask, fall back to model inference.
+        pass
+
     image_bytes = image_path.read_bytes()
     tensor, original_image = pre_process(image_bytes, config)
-    mask_array = predict(tensor)
+    mask_array, annotated_image = predict(tensor)
 
-    mask_image = mask_to_image(mask_array)
-    overlay_image = overlay_mask(original_image, mask_image)
+    if annotated_image is not None:
+        overlay_image = Image.fromarray(annotated_image)
+        mask_image = mask_to_image(mask_array)
+    else:
+        mask_image = mask_to_image(mask_array)
+        overlay_image = overlay_mask(original_image, mask_image)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     mask_path = output_dir / f"{image_path.stem}_mask.png"

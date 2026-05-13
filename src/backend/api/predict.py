@@ -2,12 +2,15 @@ import io
 import base64
 import yaml
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query
 from fastapi.responses import JSONResponse
 from PIL import Image
 
 from src.model.segmentation.predictor import pre_process, predict
 from src.model.segmentation.visualizer import mask_to_image, overlay_mask
+from src.model.mask_edit import manual_mask_image_path, normalize_sample_id
 
 router = APIRouter()
 
@@ -28,7 +31,7 @@ def image_to_base64(pil_image: Image.Image) -> str:
     return base64.b64encode(buffer.getvalue()).decode("utf-8")
 
 @router.post("/predict")
-async def predict_mask(file: UploadFile = File(...)):
+async def predict_mask(file: UploadFile = File(...), sample_id: Optional[str] = Query(None)):
     # validate file type
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(

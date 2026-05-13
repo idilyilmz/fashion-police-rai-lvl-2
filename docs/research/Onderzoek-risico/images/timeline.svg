@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="160" viewBox="0 0 900 160">
+  <style>
+    .label{font-family:Arial,Helvetica,sans-serif;font-size:14px;fill:#0b2545}
+    .step{fill:#fff;stroke:#2b6cb0;stroke-width:2}
+    .text{font-family:Arial,Helvetica,sans-serif;font-size:13px;fill:#0b2545}
+    .dot{fill:#2b6cb0}
+  </style>
+
+  <text x="20" y="25" class="label">Tijdlijn (voorstel implementatie)</text>
+
+  <line x1="60" y1="80" x2="840" y2="80" stroke="#cbd5e1" stroke-width="6"/>
+
+  <g>
+    <circle cx="140" cy="80" r="12" class="dot"/>
+    <rect x="170" y="54" width="160" height="52" class="step" rx="8"/>
+    <text x="180" y="80" class="text">Onderzoek & risicoanalyse</text>
+  </g>
+
+  <g>
+    <circle cx="360" cy="80" r="12" class="dot"/>
+    <rect x="390" y="54" width="160" height="52" class="step" rx="8"/>
+    <text x="400" y="80" class="text">Proof‑of‑concept anonimisering</text>
+  </g>
+
+  <g>
+    <circle cx="580" cy="80" r="12" class="dot"/>
+    <rect x="610" y="54" width="160" height="52" class="step" rx="8"/>
+    <text x="620" y="80" class="text">Implementatie & tests</text>
+  </g>
+
+  <g>
+    <circle cx="800" cy="80" r="12" class="dot"/>
+    <rect x="830" y="54" width="60" height="52" class="step" rx="8"/>
+    <text x="840" y="80" class="text">User tests</text>
+  </g>
+</svg>

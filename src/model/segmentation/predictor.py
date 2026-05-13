@@ -32,9 +32,9 @@ def _resolve_segmentation_model_path(configured_path: str) -> Path:
    configured = Path(configured_path)
    if not configured.is_absolute():
       configured = (project_root / configured).resolve()
-   if configured.name.lower() != "best.pt":
+   if configured.name.lower() not in ("best.pt", "best_model_20260316_183413.pth"):
       raise FileNotFoundError(
-         f"Configured segmentation checkpoint must be best.pt, got: {configured.name}"
+         f"Configured segmentation checkpoint must be best.pt or best_model_20260316_183413.pth, got: {configured.name}"
       )
    return configured
 
@@ -214,7 +214,7 @@ def load_model(config):
    return _model
 
 def predict(tensor):
-  """Runs tensor through model, return class-index mask as numpy array."""
+  """Runs tensor through model, return class-index mask as numpy array and optionally plotted image if YOLO."""
 
   global _device, _model_kind
 
@@ -237,8 +237,17 @@ def predict(tensor):
 
    h, w = image_np.shape[:2]
    semantic_mask = np.zeros((h, w), dtype=np.int8)
+   
    if not results:
-      return semantic_mask
+      return semantic_mask, None
+
+   result = results[0]
+   import cv2
+   rendered_bgr = result.plot(conf=True, labels=True)
+   annotated_image = cv2.cvtColor(rendered_bgr, cv2.COLOR_BGR2RGB)
+
+   if result.masks is None or result.boxes is None:
+      return semantic_mask, annotated_image
 
    result = results[0]
    if result.masks is None or result.boxes is None:
@@ -260,7 +269,7 @@ def predict(tensor):
          semantic_class = 8
       semantic_mask[instance_mask] = semantic_class
 
-   return semantic_mask
+   return semantic_mask, annotated_image
 
   tensor = tensor.to(_device) # ensure tensor is on same device as model
 
@@ -269,4 +278,4 @@ def predict(tensor):
 
   mask = output.argmax(dim=1).squeeze(0)
   
-  return mask.cpu().numpy().astype(np.int8) # move to CPU, convert to numpy, ensure int8 type for compactness
+  return mask.cpu().numpy().astype(np.int8), None # move to CPU, convert to numpy, ensure int8 type for compactness
