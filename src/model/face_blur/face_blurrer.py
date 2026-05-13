@@ -448,6 +448,7 @@ class WebcamStream:
 		self.model = get_face_analyzer()
 		self.model_lock = threading.Lock()
 		self.latest_frame = None
+		self.latest_clean_frame = None
 		self.stop_requested = False
 		self.current_frame_for_eval = None
 		self.eval_thread = None
@@ -985,6 +986,9 @@ class WebcamStream:
 					save_frame_to_disk=False
 				)
 
+				# Preserve a clean face-blurred frame before any debug overlays/panels are drawn.
+				self.latest_clean_frame = blurred_frame.copy()
+
 				if bool(cfg["draw_pose_debug_overlay"]) and not self.disable_standing:
 					self._debug_frame_counter += 1
 					if (self._debug_frame_counter % int(cfg["pose_debug_overlay_interval_frames"])) == 0:
@@ -1045,6 +1049,8 @@ class WebcamStream:
 		"""Release the VideoWriter and camera capture to free resources."""
 		self.stop_requested = True
 		self._is_streaming = False
+		self.latest_frame = None
+		self.latest_clean_frame = None
 		self.current_frame_for_eval = None
 		if self.eval_thread and self.eval_thread.is_alive() and threading.current_thread() is not self.eval_thread:
 			self.eval_thread.join(timeout=2.0)
