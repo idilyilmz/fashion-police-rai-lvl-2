@@ -227,12 +227,23 @@ async def snapshot():
     global webcam_stream
     with _stream_lock:
         if webcam_stream is None or webcam_stream.stop_requested or webcam_stream.latest_frame is None:
-            return JSONResponse(status_code=400, content={"message": "No frame available"})
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Camera stream is not available. Start the stream first."}
+            )
         frame = webcam_stream.latest_frame.copy()
 
-    ret, buffer = await asyncio.to_thread(cv2.imencode, '.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
-    if not ret:
-        return JSONResponse(status_code=500, content={"message": "Failed to encode image"})
-        
-    return Response(content=buffer.tobytes(), media_type="image/jpeg")
+    try:
+        ret, buffer = await asyncio.to_thread(cv2.imencode, '.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        if not ret:
+            return JSONResponse(
+                status_code=500,
+                content={"detail": "Failed to encode image from frame"}
+            )
+        return Response(content=buffer.tobytes(), media_type="image/jpeg")
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Snapshot error: {str(e)}"}
+        )
 

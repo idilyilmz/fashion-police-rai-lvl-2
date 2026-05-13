@@ -12,9 +12,14 @@ const loadingDiv = document.getElementById('loading');
 
 // Use current origin, useful if hosted
 const BASE_URL = window.location.origin;
-const RESULTS_AUTO_RETURN_MS = 20_000;
+const RESULTS_AUTO_RETURN_MS = 40_000;
+const ERROR_DISPLAY_MS = 10_000;
+const STREAM_START_TIMEOUT_MS = 10_000;
+const STATUS_CHECK_INTERVAL_MS = 500;
 
 let resultsAutoReturnTimer = null;
+let errorDismissTimer = null;
+let lastSegmentationError = null;
 
 function cancelResultsAutoReturn() {
     if (resultsAutoReturnTimer !== null) {
@@ -49,9 +54,39 @@ async function checkStatus() {
 async function startStream() {
     errorDiv.style.display = 'none';
     returnToCaptureView();
-    // The stream is started by setting the image src to /camera/start.
-    // We skip a separate fetch call to avoid opening a second stream connection.
-    updateUI(true);
+    startBtn.disabled = true;
+    
+    try {
+        // The stream is started by setting the image src to /camera/start.
+        // We skip a separate fetch call to avoid opening a second stream connection.
+        updateUI(true);
+        
+        // Verify stream actually started with timeout
+        const startTime = Date.now();
+        while (Date.now() - startTime < STREAM_START_TIMEOUT_MS) {
+            const response = await fetch(`${BASE_URL}/camera/status`);
+            const data = await response.json();
+            
+            if (data.is_streaming) {
+                console.log("Stream started successfully");
+                return;
+            }
+            
+            if (data.last_error) {
+                throw new Error(`Camera failed to start: ${data.last_error}`);
+            }
+            
+            await new Promise(resolve => setTimeout(resolve, STATUS_CHECK_INTERVAL_MS));
+        }
+        
+        // If we get here, stream didn't confirm within timeout
+        throw new Error("Stream startup timed out. Check camera connection.");
+    } catch (err) {
+        console.error(err);
+        showError(err.message);
+        updateUI(false);
+        startBtn.disabled = false;
+    }
 }
 
 async function stopStream() {
@@ -103,12 +138,36 @@ function updateUI(isStreaming) {
     }
 }
 
-function showError(message) {
-    errorDiv.textContent = message;
+function showError(message, isSegmentationError = false) {
+    // Clear previous dismiss timer
+    if (errorDismissTimer !== null) {
+        clearTimeout(errorDismissTimer);
+    }
+    
+    let errorText = message;
+    
+    // Add retry button hint for segmentation errors
+    if (isSegmentationError) {
+        lastSegmentationError = message;
+        errorText += ' [Click snapshot button to retry]';
+    }
+    
+    errorDiv.textContent = errorText;
     errorDiv.style.display = 'block';
-    setTimeout(() => {
+    
+    // Auto-hide after extended timeout
+    errorDismissTimer = setTimeout(() => {
         errorDiv.style.display = 'none';
-    }, 5000);
+    }, ERROR_DISPLAY_MS);
+}
+
+function dismissError() {
+    if (errorDismissTimer !== null) {
+        clearTimeout(errorDismissTimer);
+        errorDismissTimer = null;
+    }
+    errorDiv.style.display = 'none';
+    lastSegmentationError = null;
 }
 
 // Segmentation flow
@@ -161,8 +220,7 @@ async function takePictureAndSegment() {
         scheduleResultsAutoReturn();
     } catch (err) {
         console.error(err);
-        document.getElementById("error").textContent = `Error: ${err.message}`;
-        document.getElementById("error").style.display = "block";
+        showError(`Segmentation Error: ${err.message}`, true);
     } finally {
         loadingDiv.style.display = "none";
         snapshotBtn.disabled = false;
@@ -175,7 +233,8 @@ startBtn.addEventListener('click', startStream);
 stopBtn.addEventListener('click', stopStream);
 snapshotBtn.addEventListener('click', takePictureAndSegment);
 cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking video also take a photo!
-closeModalBtn.addEventListener('click', returnToCaptureView);
+closeModalBtn.addEventListener('click', returnToCaptureView);  // Close button for modal
+errorDiv.addEventListener('click', dismissError);  // Allow clicking error to dismiss it
 
 document.addEventListener('keydown', (event) => {
     const hasNoModifiers = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
