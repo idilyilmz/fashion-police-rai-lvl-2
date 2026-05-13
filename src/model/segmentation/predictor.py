@@ -113,7 +113,16 @@ def _load_checkpoint_state(model, state_dict):
 
 def pre_process(image_bytes, config):
    """Opens image from bytes, resizes, normalizes, returns tensor."""
-   image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+   try:
+      image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+   except Image.UnidentifiedImageError:
+      raise Image.UnidentifiedImageError("Invalid or corrupted image file")
+   except Exception as e:
+      raise ValueError(f"Failed to load image: {str(e)}")
+   
+   if image.size[0] == 0 or image.size[1] == 0:
+      raise ValueError("Image has invalid dimensions (zero width or height)")
+   
    original = image.copy() # save before transforms
 
    # YOLO models handle image preprocessing internally.
@@ -124,15 +133,18 @@ def pre_process(image_bytes, config):
    mean = config["inference"]["normalize_mean"]
    std = config["inference"]["normalize_std"]
 
-   transform = transforms.Compose([
-    transforms.Resize(input_size),
-    transforms.ToTensor(),
-    transforms.Normalize(mean=mean, std=std),
-   ])
+   try:
+      transform = transforms.Compose([
+       transforms.Resize(input_size),
+       transforms.ToTensor(),
+       transforms.Normalize(mean=mean, std=std),
+      ])
 
-   tensor = transform(image).unsqueeze(0)  # add batch dimension
-   print(f"[DEBUG] Preprocessed tensor shape: {tensor.shape}, expected: [1, 3, {input_size[0]}, {input_size[1]}]")
-   return tensor, original  # return batch tensor and original image
+      tensor = transform(image).unsqueeze(0)  # add batch dimension
+      print(f"[DEBUG] Preprocessed tensor shape: {tensor.shape}, expected: [1, 3, {input_size[0]}, {input_size[1]}]")
+      return tensor, original  # return batch tensor and original image
+   except Exception as e:
+      raise RuntimeError(f"Image preprocessing failed: {str(e)}")
     
 
 def load_model(config):

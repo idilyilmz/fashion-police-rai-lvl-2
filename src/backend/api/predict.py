@@ -44,15 +44,31 @@ async def predict_mask(file: UploadFile = File(...)):
             detail="File too large. Maximum size is 10 MB."
         )
 
-    # preprocess + predict (model already loaded at startup)
-    tensor, original_image = pre_process(image_bytes, _config)
-    mask_array = predict(tensor)
+    try:
+        # preprocess + predict (model already loaded at startup)
+        tensor, original_image = pre_process(image_bytes, _config)
+        mask_array = predict(tensor)
 
-    # visualize
-    mask_image = mask_to_image(mask_array)
-    overlay_image = overlay_mask(original_image, mask_image)
+        # visualize
+        mask_image = mask_to_image(mask_array)
+        overlay_image = overlay_mask(original_image, mask_image)
 
-    return JSONResponse({
-        "mask": image_to_base64(mask_image),
-        "overlay": image_to_base64(overlay_image)
-    })
+        return JSONResponse({
+            "mask": image_to_base64(mask_image),
+            "overlay": image_to_base64(overlay_image)
+        })
+    except Image.UnidentifiedImageError as e:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image file. The uploaded file is not a valid image or is corrupted."
+        )
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Model processing failed: {str(e)}"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Segmentation processing error: {str(e)}"
+        )
