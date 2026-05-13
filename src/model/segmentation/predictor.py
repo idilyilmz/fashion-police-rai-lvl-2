@@ -113,7 +113,16 @@ def _load_checkpoint_state(model, state_dict):
 
 def pre_process(image_bytes, config):
    """Opens image from bytes, resizes, normalizes, returns tensor."""
-   image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+   try:
+      image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+   except Image.UnidentifiedImageError:
+      raise Image.UnidentifiedImageError("Invalid or corrupted image file")
+   except Exception as e:
+      raise ValueError(f"Failed to load image: {str(e)}")
+   
+   if image.size[0] == 0 or image.size[1] == 0:
+      raise ValueError("Image has invalid dimensions (zero width or height)")
+   
    original = image.copy() # save before transforms
 
    # YOLO models handle image preprocessing internally.
@@ -124,15 +133,18 @@ def pre_process(image_bytes, config):
    mean = config["inference"]["normalize_mean"]
    std = config["inference"]["normalize_std"]
 
-   transform = transforms.Compose([
-    transforms.Resize(input_size),
-    transforms.ToTensor(),
-    transforms.Normalize(mean=mean, std=std),
-   ])
+   try:
+      transform = transforms.Compose([
+       transforms.Resize(input_size),
+       transforms.ToTensor(),
+       transforms.Normalize(mean=mean, std=std),
+      ])
 
-   tensor = transform(image).unsqueeze(0)  # add batch dimension
-   print(f"[DEBUG] Preprocessed tensor shape: {tensor.shape}, expected: [1, 3, {input_size[0]}, {input_size[1]}]")
-   return tensor, original  # return batch tensor and original image
+      tensor = transform(image).unsqueeze(0)  # add batch dimension
+      print(f"[DEBUG] Preprocessed tensor shape: {tensor.shape}, expected: [1, 3, {input_size[0]}, {input_size[1]}]")
+      return tensor, original  # return batch tensor and original image
+   except Exception as e:
+      raise RuntimeError(f"Image preprocessing failed: {str(e)}")
     
 
 def load_model(config):
@@ -202,7 +214,7 @@ def load_model(config):
    return _model
 
 def predict(tensor):
-  """Runs tensor through model, return class-index mask as numpy array and optionally plotted image if YOLO."""
+  """Runs tensor through model, return class-index mask as numpy array."""
 
   global _device, _model_kind
 
@@ -227,17 +239,10 @@ def predict(tensor):
    semantic_mask = np.zeros((h, w), dtype=np.int8)
    
    if not results:
-      return semantic_mask, None
+      return semantic_mask
 
    result = results[0]
-   import cv2
-   rendered_bgr = result.plot(conf=True, labels=True)
-   annotated_image = cv2.cvtColor(rendered_bgr, cv2.COLOR_BGR2RGB)
 
-   if result.masks is None or result.boxes is None:
-      return semantic_mask, annotated_image
-
-   result = results[0]
    if result.masks is None or result.boxes is None:
       return semantic_mask
 
@@ -257,7 +262,7 @@ def predict(tensor):
          semantic_class = 8
       semantic_mask[instance_mask] = semantic_class
 
-   return semantic_mask, annotated_image
+   return semantic_mask
 
   tensor = tensor.to(_device) # ensure tensor is on same device as model
 
@@ -266,4 +271,4 @@ def predict(tensor):
 
   mask = output.argmax(dim=1).squeeze(0)
   
-  return mask.cpu().numpy().astype(np.int8), None # move to CPU, convert to numpy, ensure int8 type for compactness
+  return mask.cpu().numpy().astype(np.int8)  # move to CPU, convert to numpy, ensure int8 type for compactness

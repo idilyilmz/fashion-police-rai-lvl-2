@@ -233,9 +233,17 @@ async def snapshot():
         clean = getattr(webcam_stream, "latest_clean_frame", None)
         frame = clean.copy() if clean is not None else webcam_stream.latest_frame.copy()
 
-    ret, buffer = await asyncio.to_thread(cv2.imencode, '.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
-    if not ret:
-        return JSONResponse(status_code=500, content={"message": "Failed to encode image"})
-        
-    return Response(content=buffer.tobytes(), media_type="image/jpeg")
+    try:
+        ret, buffer = await asyncio.to_thread(cv2.imencode, '.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        if not ret:
+            return JSONResponse(
+                status_code=500,
+                content={"detail": "Failed to encode image from frame"}
+            )
+        return Response(content=buffer.tobytes(), media_type="image/jpeg")
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Snapshot error: {str(e)}"}
+        )
 
