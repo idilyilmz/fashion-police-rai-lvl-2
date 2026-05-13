@@ -271,4 +271,4 @@ def predict(tensor):
 
   mask = output.argmax(dim=1).squeeze(0)
   
-  return mask.cpu().numpy().astype(np.int8), None # move to CPU, convert to numpy, ensure int8 type for compactness
+  return mask.cpu().numpy().astype(np.int8)  # move to CPU, convert to numpy, ensure int8 type for compactness
