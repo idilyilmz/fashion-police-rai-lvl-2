@@ -65,6 +65,7 @@ def shutdown_camera_stream(join_timeout: float = 3.0) -> bool:
 
         _bg_thread = None
         webcam_stream.latest_frame = None
+        webcam_stream.latest_clean_frame = None
         webcam_stream.current_frame_for_eval = None
         return True
 
@@ -227,11 +228,10 @@ async def snapshot():
     global webcam_stream
     with _stream_lock:
         if webcam_stream is None or webcam_stream.stop_requested or webcam_stream.latest_frame is None:
-            return JSONResponse(
-                status_code=503,
-                content={"detail": "Camera stream is not available. Start the stream first."}
-            )
-        frame = webcam_stream.latest_frame.copy()
+            return JSONResponse(status_code=400, content={"message": "No frame available"})
+        # Prefer a clean face-blurred frame without YOLO/pose overlays or info panels.
+        clean = getattr(webcam_stream, "latest_clean_frame", None)
+        frame = clean.copy() if clean is not None else webcam_stream.latest_frame.copy()
 
     try:
         ret, buffer = await asyncio.to_thread(cv2.imencode, '.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])

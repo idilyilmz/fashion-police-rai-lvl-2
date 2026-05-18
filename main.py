@@ -16,6 +16,7 @@ from src.backend.api.camera_stream import router as camera_router
 from src.backend.api.work_direction import router as work_direction_router
 from src.backend.api.camera_stream import shutdown_camera_stream
 from src.backend.api.mask_edit import router as mask_edit_router
+from src.backend.api.human_correction import router as human_correction_router
 from src.model.watch import DEFAULT_WATCH_INPUT_DIR, start_watch_in_background
 
 watch_observer = None
@@ -64,6 +65,7 @@ app.include_router(predict_router)
 app.include_router(camera_router)
 app.include_router(work_direction_router)
 app.include_router(mask_edit_router)
+app.include_router(human_correction_router)
 app.mount("/", StaticFiles(directory="src/frontend", html=True), name="frontend")
 
 if __name__ == "__main__":

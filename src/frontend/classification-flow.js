@@ -31,6 +31,7 @@ function cancelResultsAutoReturn() {
 function returnToCaptureView() {
     cancelResultsAutoReturn();
     imageModal.style.display = 'none';
+    hideStudySelection();
 }
 
 function scheduleResultsAutoReturn() {
@@ -188,6 +189,10 @@ async function takePictureAndSegment() {
         if(blob.size === 0){
              throw new Error(`Failed to capture specific frame`)
         }
+
+           // Keep the raw captured snapshot for human correction saving (no overlay).
+           window.__lastCapturedBlob = blob;
+           window.__lastCapturedMime = blob.type || 'image/jpeg';
         
         // Predict
         const formData = new FormData();
@@ -216,6 +221,12 @@ async function takePictureAndSegment() {
 
         overlayImage.src = overlaySrc;
         imageModal.style.display = "flex";
+        // Save last overlay data so user can confirm / save a correction
+        window.__lastOverlayBase64 = data.overlay;
+        window.__lastOverlayMime = 'image/png';
+
+        // Show study selection UI in modal
+        showStudySelection();
 
         scheduleResultsAutoReturn();
     } catch (err) {
@@ -236,7 +247,133 @@ cameraFeed.addEventListener('click', takePictureAndSegment); // Make clicking vi
 closeModalBtn.addEventListener('click', returnToCaptureView);  // Close button for modal
 errorDiv.addEventListener('click', dismissError);  // Allow clicking error to dismiss it
 
+function showStudySelection(){
+    const list = document.getElementById('studyList');
+    if(!list){
+        const container = document.createElement('div');
+        container.id = 'studyList';
+        container.style.display = 'flex';
+        container.style.flexDirection = 'column';
+        container.style.alignItems = 'center';
+        container.style.justifyContent = 'center';
+        container.style.gap = '12px';
+        container.style.marginTop = '12px';
+        container.style.background = 'rgba(0,0,0,0.45)';
+        container.style.color = 'white';
+        container.style.padding = '12px 18px';
+        container.style.borderRadius = '10px';
+        container.style.fontSize = '16px';
+
+        // keyboard icon (reuse bean-keyboard markup) with numbers inside keys
+        const icon = document.createElement('span');
+        icon.className = 'bean-keyboard';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.innerHTML = `
+            <span class="bean-key key-top-left" data-index="1"><span class="key-label">1</span></span>
+            <span class="bean-key key-bottom-left" data-index="2"><span class="key-label">2</span></span>
+            <span class="bean-key key-center" data-index="3"><span class="key-label">3</span></span>
+            <span class="bean-key key-right key-capture" data-index="4"><span class="key-label">4</span></span>`;
+
+        // clicking a key in the keyboard icon selects that study
+        icon.addEventListener('click', (ev) => {
+            const keyEl = ev.target.closest('.bean-key');
+            if(!keyEl) return;
+            const idx = Number(keyEl.getAttribute('data-index'));
+            if(idx) saveHumanCorrection(idx);
+        });
+
+        const title = document.createElement('div');
+        title.style.fontWeight = '700';
+        title.textContent = 'Select study';
+
+        // numbered list of studies
+        const ol = document.createElement('ol');
+        ol.style.marginTop = '6px';
+        ol.style.color = 'white';
+        ol.style.textAlign = 'left';
+        ol.innerHTML = `<li style="margin:6px 0">(A) Aviation</li>
+            <li style="margin:6px 0">(S) Toegepaste Psychologie</li>
+            <li style="margin:6px 0">(D) Social Work</li>
+            <li style="margin:6px 0">(W) HBO-ICT</li>`;
+
+        const mappingNote = document.createElement('div');
+        mappingNote.style.fontSize = '12px';
+        mappingNote.style.opacity = '0.9';
+        mappingNote.style.marginTop = '6px';
+        mappingNote.textContent = '(use WASD if keyboard icon not available)';
+
+        container.appendChild(icon);
+        container.appendChild(title);
+        container.appendChild(ol);
+        container.appendChild(mappingNote);
+
+        // place centered below the image within the modal
+        imageModal.appendChild(container);
+    } else {
+        list.style.display = 'flex';
+    }
+}
+
+function hideStudySelection(){
+    const list = document.getElementById('studyList');
+    if(list) list.style.display = 'none';
+}
+
+async function saveHumanCorrection(studyIndex){
+    if(![1, 2, 3, 4].includes(studyIndex)){
+        console.warn('Invalid study index', studyIndex);
+        return;
+    }
+
+    // Prefer the raw captured frame (face-blurred, no segmentation overlay).
+    let blob = window.__lastCapturedBlob || null;
+
+    // Fallback to overlay if raw frame is unavailable.
+    if(!blob){
+        const base64 = window.__lastOverlayBase64;
+        const mime = window.__lastOverlayMime || 'image/png';
+        if(!base64){
+            showError('No image available to save');
+            return;
+        }
+        const res = await fetch(`data:${mime};base64,${base64}`);
+        blob = await res.blob();
+    }
+
+    const form = new FormData();
+    form.append('file', blob, 'correction.jpg');
+    form.append('study', String(studyIndex));
+
+    try{
+        const resp = await fetch('/human_correction', { method: 'POST', body: form });
+        if(!resp.ok){
+            const txt = await resp.text();
+            throw new Error(txt || 'Save failed');
+        }
+        // success
+        hideStudySelection();
+        returnToCaptureView();
+    }catch(err){
+        console.error(err);
+        showError('Failed to save correction');
+    }
+}
+
+// When modal is open, map WASD keys to choices. Mapping: w=4, d=3, s=2, a=1
+document.addEventListener('keydown', (ev) => {
+    if(imageModal.style.display !== 'flex') return;
+    const key = ev.key.toLowerCase();
+    if(['w','a','s','d'].includes(key)){
+        ev.preventDefault();
+        const map = { 'w':4, 'd':3, 's':2, 'a':1 };
+        const idx = map[key];
+        saveHumanCorrection(idx);
+    }
+});
+
 document.addEventListener('keydown', (event) => {
+    // If modal is visible, suppress other global shortcuts
+    if(imageModal.style.display === 'flex') return;
     const hasNoModifiers = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
     const key = event.key.toLowerCase();
     const isStartKey = hasNoModifiers && key === 'a';
