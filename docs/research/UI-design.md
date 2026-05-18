@@ -27,14 +27,14 @@ Uit het interaction design onderzoek bleek dat fysieke knoppen/keyboard control 
 
 ### 4.1 Design Keuzes in Huidige Staat
 
-![current-ui](./images/current-ui.png)
+![current-ui](../images/current-ui.png)
 De huidige UI ziet er zo uit. Er wordt duidelijk gemaakt dat de rode knop een foto maakt. De andere knoppen kunnen gebruikt worden om de stream te starten en stoppen. Deze worden niet in de UI aangegeven aangezien dit operations zijn voor de 'admin'/persoon die de demo geeft van het project.
 
-![current-user-correction](./images/current-user-correction.png)
+![current-user-correction](../images/current-user-correction.png)
 Het scherm waar gebruikers het systeem kunnen corrigeren ziet er zo uit. De vier knoppen zijn nu direct gekoppeld aan een opleiding. Dit werkt nu, omdat het systeem in huidige staat maar vier opleidingen ondersteund. Als de applicatie wordt opgeschaald moet dit veranderen. Ook de mappings voor normale (draadloze) toetsenborden worden hier duidelijk gemaakt.
 
 ## 5. Future UI Design
 
 Als het project opgeschaald wordt moet de manier van het systeem corrigeren veranderd worden. Vier opleidingen zal dan waarschijnlijk niet meer genoeg zijn en de directe mappings werken dan niet meer. Er moet dan een lijst gemaakt worden, waar door middel van de knoppen doorheen gescrold kan worden en op bevestig geklikt kan worden. Er moet duidelijk zijn welke optie momenteel ge-highlight is. De meest linker knop is voor omlaag, de tweede van links voor het bevestigen en de derde van links voor omhoog. Dit moet worden aangegeven in het icoon van de knoppen.
 Dit ziet er dan ongeveer zo uit:
-![future-user-correction](./images/future-user-correction.png)
+![future-user-correction](../images/future-user-correction.png)
