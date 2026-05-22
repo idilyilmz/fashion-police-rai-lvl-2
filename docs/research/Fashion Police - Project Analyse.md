@@ -6,11 +6,11 @@ In deze project analyse wordt de huidige staat van dit project vergeleken met he
 
 AI roept vaak twee soorten reacties op: mensen vinden het interessant, of juist spannend en onduidelijk. Tegelijkertijd is AI wel iets dat steeds meer aanwezig is in onze samenleving. Daarom is de vraag niet of we ermee moeten werken, maar op welke manier dat kan gebeuren.
 
-Het doel van dit project is om AI te gebruiken op een manier die begrijpelijk en onderzoekend is. De recepten, geïnspireerd op het werk van kunstenaars die met AI werken, geven een stap-voor-stap manier om met AI te experimenteren. Zo ontstaat er ruimte om te kijken wat AI kan doen, maar ook om fouten te maken en daarvan te leren.
+Het doel van dit project is om AI te gebruiken op een manier die begrijpelijk en onderzoekend is. De recepten, geïnspireerd op het werk van kunstenaars die met AI werken, geven een stap-voor-stap manier om met AI te experimenteren. Zo ontstaat er ruimte om te kijken wat AI kan doen, maar ook om fouten te maken en daarvan te leren. (Ai, Ai, Ai | Learn How to Play, Fail & Tinker With Machines, n.d.)
 
 ## Originele Project door Ahnjili Zhuparris - Trend analyse
 
-Het project van Ahnjili Zhuparris presenteert een DIY‑recept voor een ‘Fashion Police’: een demonstratie die toont hoe open‑source AI‑tools kleding kunnen scannen en oordeel uitspreken. Met eenvoudige stappen—een foto uploaden, de webcam aanzetten of de tool aan een drone koppelen—labelt het systeem outfits pixel‑voor‑pixel en signaleert het naaktheid, gender‑cues en culturele kleding. Hoewel het als satire bedoeld is, verwijst de opzet naar reële toepassingen en risico’s; Zhuparris gebruikt de toegankelijkheid van deze tools om bewustzijn te creëren over algoritmisch geweld en roept op tot reflectie over gebruik, toegankelijkheid en regulering.  
+Het project van Ahnjili Zhuparris (Ai, Ai, Ai | Fashion Police, Ahnjili Zhuparris) presenteert een DIY‑recept voor een ‘Fashion Police’: een demonstratie die toont hoe open‑source AI‑tools kleding kunnen scannen en oordeel uitspreken. Met eenvoudige stappen—een foto uploaden, de webcam aanzetten of de tool aan een drone koppelen—labelt het systeem outfits pixel‑voor‑pixel en signaleert het naaktheid, gender‑cues en culturele kleding. Hoewel het als satire bedoeld is, verwijst de opzet naar reële toepassingen en risico’s; Zhuparris gebruikt de toegankelijkheid van deze tools om bewustzijn te creëren over algoritmisch geweld en roept op tot reflectie over gebruik, toegankelijkheid en regulering.  
 De artiest doet dit vanuit haar rol als AI engineer en AI artist, waarbij zij gericht is op bewustwording rond AI en de vormen van geweld die kunnen ontstaan door, of gelegitimeerd worden door, geautomatiseerde classificatie.
 
 ## Huidige staat van het Project door de project groep van Responsible AI
@@ -38,3 +38,8 @@ Hierna kwam een man uit de finance branch onze applicatie testen. Hij twijfelde,
 Het originele project van Ahnjili Zhuparris is in de huidige versie gebruikt als basis voor een experimentele demo waarin op basis van kledingstijl een opleiding wordt voorspeld. Daarmee blijft het kritische idee van AI die kleding beoordeelt zichtbaar, maar is het vertaald naar een concreet en testbaar project binnen de huidige opstelling.
 
 Uit de gebruikersreacties blijkt dat vrijwel alle gebruikers ethische twijfels hadden over het project. Wel werd het door mensen uit het onderwijs, zowel studenten als docenten, als een heel interessant project gezien. Dit laat zien dat verschillende groepen erg verschillend reageren op het systeem en op het onderwerp van AI-classificatie.
+
+## Bronnen
+
+- ai, ai, ai | Learn how to play, fail & tinker with machines. (n.d.). <https://aiaiai.art/>
+- ai, ai, ai | Fashion police. (Ahnjili Zhuparris). <https://aiaiai.art/fashion-police>
