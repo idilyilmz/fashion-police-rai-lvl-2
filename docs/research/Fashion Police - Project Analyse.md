@@ -2,6 +2,12 @@
 
 In deze project analyse wordt de huidige staat van dit project vergeleken met het originele project zoals bedacht door Ahnjili Zhuparris. Er wordt bekeken of het project in huidige staat correct werkt. Ook wordt er een gebruikersanalyse gedaan over de gebruikers van de demo op AI020. Hun reactie wordt geanalyseerd en vergeleken met de visie van Ahnjili Zhuparris.
 
+## Probleem analyse / Doel van het project
+
+AI roept vaak twee soorten reacties op: mensen vinden het interessant, of juist spannend en onduidelijk. Tegelijkertijd is AI wel iets dat steeds meer aanwezig is in onze samenleving. Daarom is de vraag niet of we ermee moeten werken, maar op welke manier dat kan gebeuren.
+
+Het doel van dit project is om AI te gebruiken op een manier die begrijpelijk en onderzoekend is. De recepten, geïnspireerd op het werk van kunstenaars die met AI werken, geven een stap-voor-stap manier om met AI te experimenteren. Zo ontstaat er ruimte om te kijken wat AI kan doen, maar ook om fouten te maken en daarvan te leren.
+
 ## Originele Project door Ahnjili Zhuparris - Trend analyse
 
 Het project van Ahnjili Zhuparris presenteert een DIY‑recept voor een ‘Fashion Police’: een demonstratie die toont hoe open‑source AI‑tools kleding kunnen scannen en oordeel uitspreken. Met eenvoudige stappen—een foto uploaden, de webcam aanzetten of de tool aan een drone koppelen—labelt het systeem outfits pixel‑voor‑pixel en signaleert het naaktheid, gender‑cues en culturele kleding. Hoewel het als satire bedoeld is, verwijst de opzet naar reële toepassingen en risico’s; Zhuparris gebruikt de toegankelijkheid van deze tools om bewustzijn te creëren over algoritmisch geweld en roept op tot reflectie over gebruik, toegankelijkheid en regulering.  
