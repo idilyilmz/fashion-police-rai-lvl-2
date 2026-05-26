@@ -138,7 +138,10 @@ async def start_stream(
                     return JSONResponse(
                         status_code=503,
                         content={
-                            "message": f"Camera start failed: {webcam_stream.last_error}",
+                            "type": "camera_unavailable",
+                            "status": 503,
+                            "detail": webcam_stream.last_error,
+                            "user_message": "Camera niet beschikbaar. Controleer de aansluiting.",
                             "is_streaming": False,
                         },
                     )

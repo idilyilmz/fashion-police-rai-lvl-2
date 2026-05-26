@@ -42,7 +42,7 @@ Dit ontwerp raakt drie beroepstaken uit het HBO-i profiel AI Engineer:
 
 **Realiseren**
 
-6. De implementatie valt buiten de scope van dit document en wordt beschreven in issue #109.
+6. Welke aanpassingen zijn nodig in de bestaande codebase om het ontwerp te implementeren?
 
 ## 3. Literatuuronderzoek
 
@@ -110,23 +110,38 @@ Een alternatief was om alleen een HTTP statuscode terug te geven. Dit is afgewez
 
 Alle meldingen zijn in gewone taal, zonder technische termen, en bevatten waar mogelijk een herstelactie. Dit sluit aan op heuristiek #9.
 
-Wat betreft scenario 1: de huidige `predict()` in `src/model/segmentation/predictor.py` gooit een `RuntimeError` als `_model is None`, maar de API handler in `src/backend/api/predict.py` vangt dit momenteel niet op. Zonder implementatie resulteert dit in een generieke 500 Internal Server Error. De afhandeling via `503 model_not_loaded` is onderdeel van issue #109.
+Wat betreft scenario 1: `predict()` in `src/model/segmentation/predictor.py` gooit een `RuntimeError` als `_model is None`. De API handler in `src/backend/api/predict.py` vangt deze fout nu op en retourneert een `503 model_not_loaded` response met een Nederlandse `user_message`.
 
 ### 5.3 Foutpreventie via health check
 
-Volgens heuristiek #5 wordt het bestaande `/health` endpoint uitgebreid met een modelstatuscheck. Op dit moment retourneert het endpoint alleen `{"status": "ok"}` (zie `main.py`, regel 58). Het ontwerp voegt een controle op `_model is None` toe, zodat een niet-geladen model direct zichtbaar is bij het opstarten van de frontend — zonder dat de gebruiker eerst een predict-call hoeft te doen.
+Volgens heuristiek #5 is het bestaande `/health` endpoint uitgebreid met een modelstatuscheck (`main.py`). Het endpoint retourneert nu `{"status": "ok", "model_loaded": true}` als het model geladen is, of `{"status": "degraded", "model_loaded": false}` als dat niet het geval is. De frontend roept dit endpoint aan bij het opstarten en toont direct een melding als het model niet beschikbaar is, zonder dat de gebruiker eerst een predict-call hoeft te doen.
 
 ### 5.4 Visuele weergave in de frontend
 
 Foutmeldingen worden getoond in een banner direct boven de camera feed, in een contrasterende kleur (rood/oranje achtergrond). Dit sluit aan op heuristiek #9: visuele opmaak die gebruikers helpt foutmeldingen op te merken. De banner verdwijnt automatisch zodra een volgende succesvolle response binnenkomt.
 
-## 6. Conclusie
+## 6. Realisatie
 
-Het ontwerp voorziet in een gelaagde foutafhandeling. De backend retourneert gestructureerde JSON responses conform RFC 9457, met een scheiding tussen interne debuginformatie en de gebruikersboodschap. De frontend toont gebruiksvriendelijke meldingen in gewone taal en controleert proactief de serverstatus via de health check.
+De implementatie is uitgevoerd in drie bestanden:
 
-Kortom, dit document dekt de analysefase (foutscenario-inventarisatie, literatuuronderzoek) en de ontwerpfase (error response structuur, user messages, health check, visuele weergave). De realisatiefase wordt beschreven in issue #109.
+**`src/backend/api/predict.py`**. Gestructureerde JSON error responses voor alle bekende fouttypen:
+- `400 invalid_image` bij een niet-ondersteund bestandstype
+- `413 file_too_large` bij een bestand groter dan 10 MB
+- `503 model_not_loaded` als de `predict()` een `RuntimeError` gooit
 
-## 7. Bronnen
+**`src/backend/api/camera_stream.py`** — `503 camera_unavailable` als de camera niet opstart, inclusief `user_message`
+
+**`main.py`** — `/health` retourneert nu `model_loaded: true/false` zodat de frontend de modelstatus bij opstarten kan controleren
+
+**`src/frontend/classification-flow.js`**. De frontend leest `user_message` uit de error response en toont dat in de banner. Bij het laden van de pagina wordt `/health` aangeroepen; als het model niet geladen is of de server onbereikbaar is, ziet de gebruiker direct een melding.
+
+## 7. Conclusie
+
+Het ontwerp voorziet in een gelaagde foutafhandeling. De backend retourneert gestructureerde JSON responses conform RFC 9457, met een scheiding tussen interne debuginformatie (`detail`) en de gebruikersboodschap (`user_message`). De frontend toont uitsluitend de `user_message`, geen stacktraces, geen HTTP statuscodes.
+
+Kortom, dit document dekt de analysefase (foutscenario-inventarisatie, literatuuronderzoek), de ontwerpfase (error response structuur, user messages, health check, visuele weergave) en de realisatiefase (implementatie in backend en frontend).
+
+## 8. Bronnen
 
 - Nottingham, M., & Wilde, E. (2016). *Problem Details for HTTP APIs* (RFC 7807). IETF. https://datatracker.ietf.org/doc/html/rfc7807
 
