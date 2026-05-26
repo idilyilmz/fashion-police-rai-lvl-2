@@ -2,7 +2,7 @@ import io
 import base64
 import yaml
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File
 from fastapi.responses import JSONResponse
 from PIL import Image
 
@@ -29,24 +29,42 @@ def image_to_base64(pil_image: Image.Image) -> str:
 
 @router.post("/predict")
 async def predict_mask(file: UploadFile = File(...)):
-    # validate file type
     if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(
+        return JSONResponse(
             status_code=400,
-            detail="Unsupported file type. Please upload a JPEG, PNG, WEBP, or BMP image."
+            content={
+                "type": "invalid_image",
+                "status": 400,
+                "detail": f"Unsupported content type: {file.content_type}",
+                "user_message": "De afbeelding kon niet worden verwerkt.",
+            },
         )
 
-    # read and validate file size
     image_bytes = await file.read()
     if len(image_bytes) > MAX_FILE_SIZE:
-        raise HTTPException(
+        return JSONResponse(
             status_code=413,
-            detail="File too large. Maximum size is 10 MB."
+            content={
+                "type": "file_too_large",
+                "status": 413,
+                "detail": f"File size {len(image_bytes)} exceeds {MAX_FILE_SIZE} bytes",
+                "user_message": "Het bestand is te groot. Upload een afbeelding kleiner dan 10 MB.",
+            },
         )
 
-    # preprocess + predict (model already loaded at startup)
-    tensor, original_image = pre_process(image_bytes, _config)
-    mask_array = predict(tensor)
+    try:
+        tensor, original_image = pre_process(image_bytes, _config)
+        mask_array = predict(tensor)
+    except RuntimeError as exc:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "type": "model_not_loaded",
+                "status": 503,
+                "detail": str(exc),
+                "user_message": "Het model is niet beschikbaar. Herstart de server.",
+            },
+        )
 
     # visualize
     mask_image = mask_to_image(mask_array)

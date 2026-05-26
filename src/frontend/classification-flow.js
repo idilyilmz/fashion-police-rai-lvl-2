@@ -37,11 +37,23 @@ function scheduleResultsAutoReturn() {
 
 async function checkStatus() {
     try {
+        const healthResponse = await fetch(`${BASE_URL}/health`);
+        const healthData = await healthResponse.json();
+        if (!healthData.model_loaded) {
+            showError("Het model is niet beschikbaar. Herstart de server.");
+        }
+    } catch {
+        showError("Server niet bereikbaar. Controleer de verbinding.");
+        updateUI(false);
+        return;
+    }
+
+    try {
         const response = await fetch(`${BASE_URL}/camera/status`);
         const data = await response.json();
         updateUI(data.is_streaming);
     } catch (err) {
-        showError("Failed to fetch camera status");
+        showError("Camera status kon niet worden opgehaald.");
         updateUI(false);
     }
 }
@@ -124,11 +136,11 @@ async function takePictureAndSegment() {
         // Requires endpoint /camera/snapshot
         const response = await fetch(`${BASE_URL}/camera/snapshot`);
         if (!response.ok) {
-            throw new Error(`Failed to take picture. Server responded with ${response.status}. Is stream online?`);
+            throw new Error("Foto maken mislukt. Is de stream actief?");
         }
         const blob = await response.blob();
-        if(blob.size === 0){
-             throw new Error(`Failed to capture specific frame`)
+        if (blob.size === 0) {
+            throw new Error("Geen frame beschikbaar. Probeer het opnieuw.");
         }
         
         // Render into original snapshot
@@ -144,10 +156,10 @@ async function takePictureAndSegment() {
         });
 
         if (!predictResponse.ok) {
-            let errorMessage = "Segmentation failed.";
+            let errorMessage = "Er is iets misgegaan. Probeer het opnieuw.";
             try {
                 const err = await predictResponse.json();
-                errorMessage = err.detail || errorMessage;
+                errorMessage = err.user_message || err.detail || errorMessage;
             } catch {
                 errorMessage = await predictResponse.text();
             }
@@ -170,8 +182,7 @@ async function takePictureAndSegment() {
         scheduleResultsAutoReturn();
     } catch (err) {
         console.error(err);
-        document.getElementById("error").textContent = `Error: ${err.message}`;
-        document.getElementById("error").style.display = "block";
+        showError(err.message);
     } finally {
         loadingDiv.style.display = "none";
         snapshotBtn.disabled = false;

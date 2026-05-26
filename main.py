@@ -11,6 +11,7 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from src.model.segmentation.predictor import load_model
+from src.model.segmentation import predictor as segmentation_predictor
 from src.backend.api.predict import router as predict_router
 from src.backend.api.camera_stream import router as camera_router
 from src.backend.api.work_direction import router as work_direction_router
@@ -57,7 +58,11 @@ app = FastAPI(lifespan=lifespan)
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    model_loaded = segmentation_predictor._model is not None
+    return {
+        "status": "ok" if model_loaded else "degraded",
+        "model_loaded": model_loaded,
+    }
 
 app.include_router(predict_router)
 app.include_router(camera_router)
