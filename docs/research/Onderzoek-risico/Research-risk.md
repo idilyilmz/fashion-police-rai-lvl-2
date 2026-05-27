@@ -11,7 +11,6 @@ Wij hebben een Fashion Police‑app gemaakt die beelden van personen verwerkt en
 Wij hebben dit onderzoek binnen de projectgroep opgezet rond een prototype webapplicatie met bijbehorende backend(s) en dataset.
 
 - Organisatie: studentproject / onderzoeksgroep
-- Organisatie: studentproject / onderzoeksgroep
 - Frontend: prototype UI — eenvoudige HTML/CSS of server‑rendered templates (geen volledige SPA). Eventueel lichte JavaScript voor upload/preview.
 - Backend: Python‑gebaseerde services (zie `main.py` / `src/`); ML‑pipeline draait lokaal in een virtualenv. Modelbestanden in de repo tonen gebruik van PyTorch/YOLO (bijv. `yolo11n.pt`).
 - Model & ML stack: PyTorch / YOLO‑gebaseerde modellen (lokale .pt checkpoints), script‑based preprocessing en inferentie.

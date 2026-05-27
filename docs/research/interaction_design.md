@@ -18,7 +18,7 @@ Fysieke (draadloze) knoppen blijken in de test het beste te functioneren. Deze m
 
 ### Hoofdvraag
 
-Welke interface methode werkt het beste voor het maken van een foto voor het classificeren van gebruikers op kledingstijl en het verbeteren van de classificatie in het Fashion Police project?
+Welke interface methode werkt het beste voor het maken van een foto voor het classificeren van gebruikers op kledingstijl en het corrigeren van de classificatie in het Fashion Police project?
 
 ### Deelvragen
 
@@ -36,7 +36,7 @@ De manieren van interacteren met het systeem moeten aansluiten bij de behoefte v
 
 - Een trigger voor het maken van een foto.
 - De mogelijkheid voor de gebruiker om afstand te nemen van de camera van het systeem
-- Een manier om het systeem te verbeteren op de classificatie die gemaakt is.
+- Een manier om het systeem te corrigeren op de classificatie die gemaakt is.
 
 ## Welke interface methode zijn er publiek beschikbaar?
 
@@ -46,12 +46,12 @@ Voor het interacteren met vergelijkbare systemen, zoals interactieve installatie
 - **Touch screen control**(Uzegbu, 2024): Een veelgebruikte en intuïtieve methode waarbij de interactie direct via een beeldscherm verloopt. Dit is laagdrempelig, maar vereist doorgaans wel dat de gebruiker de hardware kan aanraken.
 - **Fysieke knoppen/Keyboard control**: Het gebruik van externe (draadloze) knoppen of een afstandsbediening. Dit is een betrouwbare en robuuste methode die de gebruiker de vrijheid geeft om op elke gewenste afstand het systeem nauwkeurig te bedienen.
 
-Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, maar deze zijn wegens praktische beperkingen voor dit onderzoek buiten beschouwing gelaten:
+Naast de bovenstaande methodes zijn er nog alternatieven publiek beschikbaar, zijn voor dit onderzoek uitgesloten. Dit omdat deze niet voldoen aan de requirements van het Fashion Police project.
 
-- **Voice control (Spraakbesturing)**(Uzegbu, 2024): Bediening via stemcommando's. Hoewel volledig handsfree, is dit in een rumoerige omgeving (zoals een evenement of beurs) vaak te storingsgevoelig.
+- **Voice control**(Uzegbu, 2024): Bediening via stemcommando's. Hoewel volledig handsfree, is dit in een rumoerige omgeving (zoals een evenement of beurs) vaak te storingsgevoelig.
 - **Smartphone bediening**(Contributor, 2023): De gebruiker bestuurt het systeem via een webapp op de eigen telefoon. Dit voegt echter een extra drempel (scannen en inloggen) toe, wat de gebruikersdoorstroom kan vertragen.
 
-De eerste drie methodes zijn geselecteerd om verder te onderzoeken en te testen op hun bruikbaarheid binnen de specifieke opstelling van dit project.
+De eerste drie methodes zijn geselecteerd om verder te onderzoeken en te testen op hun bruikbaarheid binnen de specifieke opstelling van dit project. Dit is gedaan door middel van simpele prototypes. De gesture control en touch screen control zijn vervolgens getest op de AI020 conference.
 
 ### Gesture control
 
@@ -93,6 +93,11 @@ Eventueel kan het gecombineerd worden met gesture control. Zo kan het systeem no
 
 ## Conclusie
 
+De requirements voor de interface methode voor het Fashion Police project zijn: Een trigger voor het maken van een foto, de mogelijkheid om afstand te nemen van de camera en een manier om het systeem te corrigeren.
+
+Een aantal methodes die publiek beschikbaar en bruikbaar voor dit project zijn: Gesture control, touch screen control en fysieke knoppen/keyboard.
+Andere publiek beschikbare methodes die minder geschikt zijn voor Fashion Police zijn: Voice control, smartphone control.
+
 Gesture control is een goede manier van een foto maken. Alleen kan het systeem niet gecorrigeerd worden via deze methode.
 
 Touch screen control kan een goede manier zijn van het interacteren met het systeem, mits de 'unresponsiveness' opgelost kan worden en het scherm op een afstand van de camera gezet kan worden.
@@ -101,6 +106,6 @@ De fysieke knoppen zijn de beste manier van interacteren met het Fashion Police 
 
 ## Bronvermelding
 
-Admin. (2025, November 11). A practical guide to interaction model design. MLTech Soft. <https://mltechsoft.com/blog/practical-guide-interaction-model-design/>
-Uzegbu, C. (2024, August 7). Interaction in HCI: Principles, types, and examples - LogRocket Blog. LogRocket Blog. <https://blog.logrocket.com/ux-design/interaction-hci-principles-types-examples/>
+Admin. (2025, November 11). A practical guide to interaction model design. MLTech Soft. <https://mltechsoft.com/blog/practical-guide-interaction-model-design/>  
+Uzegbu, C. (2024, August 7). Interaction in HCI: Principles, types, and examples - LogRocket Blog. LogRocket Blog. <https://blog.logrocket.com/ux-design/interaction-hci-principles-types-examples/>  
 Contributor, T. (2023, April 11). mobile UI (mobile user interface). Search Mobile Computing. <https://www.techtarget.com/searchmobilecomputing/definition/mobile-UI-mobile-user-interface?utm_source=chatgpt.com>
