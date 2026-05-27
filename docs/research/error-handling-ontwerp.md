@@ -8,9 +8,12 @@
 
 ## 1. Aanleiding en context
 
-De Fashion Police applicatie heeft tijdens de conference demo op een Raspberry Pi gedraaid. De app wordt ook bediend door bezoekers zonder technische kennis. De applicatie bestaat uit een FastAPI backend die een YOLO segmentatiemodel aanspreekt, en een HTML/JS frontend die via de `/predict` endpoint segmentatie-overlays ophaalt.
+De Fashion Police applicatie heeft tijdens de conference demo op een Raspberry Pi gedraaid. 
+De app wordt ook bediend door bezoekers zonder technische kennis. 
+De applicatie bestaat uit een FastAPI backend die een YOLO segmentatiemodel aanspreekt, en een HTML/JS frontend die via de `/predict` endpoint segmentatie-overlays ophaalt.
 
-Zonder foutafhandeling leidt elke fout, zoals een niet-geladen model, een onbereikbare server, een kapotte camera, tot een stille crash of een technische stacktrace in de browser. Beide zijn onacceptabel tijdens een publieke demo.
+Zonder foutafhandeling leidt elke fout, zoals een niet-geladen model, een onbereikbare server, een kapotte camera, tot een stille crash of een technische stacktrace in de browser. 
+Beide zijn onacceptabel tijdens een publieke demo.
 
 Dit document beschrijft het ontwerp voor een gestructureerde foutafhandeling die zowel de backend als de frontend dekt.
 
@@ -48,7 +51,8 @@ Dit ontwerp raakt drie beroepstaken uit het HBO-i profiel AI Engineer:
 
 ### 3.1 RFC 9457 — Problem Details for HTTP APIs
 
-RFC 9457 is de opvolger van RFC 7807 en definieert een gestandaardiseerd JSON-formaat voor foutresponses in HTTP APIs. De standaard introduceert een "problem detail" object met vijf velden:
+RFC 9457 is de opvolger van RFC 7807 en definieert een gestandaardiseerd JSON-formaat voor foutresponses in HTTP APIs. 
+De standaard introduceert een "problem detail" object met vijf velden:
 
 | Veld | Beschrijving |
 |---|---|
@@ -58,19 +62,23 @@ RFC 9457 is de opvolger van RFC 7807 en definieert een gestandaardiseerd JSON-fo
 | `detail` (string) | Leesbare uitleg van dit specifieke geval |
 | `instance` (string) | URI naar de exacte locatie van het probleem |
 
-Extra velden zijn toegestaan. Het `detail`-veld is bedoeld om de client te helpen het probleem te begrijpen, niet om debuginformatie te tonen (Nottingham & Wilde, 2016). Dit is een belangrijk onderscheid, want je wil niet dat een eindgebruiker een interne foutspoor ziet.
+Extra velden zijn toegestaan.
+Het `detail`-veld is bedoeld om de client te helpen het probleem te begrijpen, niet om debuginformatie te tonen (Wright et al., 2023). 
+Dit is een belangrijk onderscheid, want je wil niet dat een eindgebruiker een interne foutspoor ziet.
 
 ### 3.2 Nielsen Norman Group — Usability Heuristics
 
-Nielsen Norman Group (2023) stelt in heuristiek #9 dat foutmeldingen uitgedrukt moeten worden in gewone taal, het probleem én een oplossing moeten communiceren. Daarnaast moet het visueel opvallen zodat gebruikers ze niet missen.
+Nielsen Norman Group (2023) stelt in heuristiek #9 dat foutmeldingen uitgedrukt moeten worden in gewone taal, het probleem én een oplossing moeten communiceren. 
+Daarnaast moet het visueel opvallen zodat gebruikers ze niet missen.
 
 Heuristiek #5 gaat over foutpreventie: problemen moet je bij voorkeur voorkomen door foutgevoelige omstandigheden te elimineren, of door de status te controleren vóór een actie wordt uitgevoerd.
 
-Voor dit ontwerp betekent dit concreet: heuristiek #9 zorgt voor een `user_message` veld in gewone taal zonder moeilijke terminologie. Heuristiek #5 rechtvaardigt een `/health` endpoint dat de modelstatus controleert vóórdat een predict-call wordt gedaan.
+Voor dit ontwerp betekent dit concreet: heuristiek #9 zorgt voor een `user_message` veld in gewone taal zonder moeilijke terminologie. 
+Heuristiek #5 rechtvaardigt een `/health` endpoint dat de modelstatus controleert vóórdat een predict-call wordt gedaan.
 
 ## 4. Foutscenario-inventarisatie
 
-Op basis van de Fashion Police architectuur zijn de volgende foutscenario's geïdentificeerd:
+Uit de analyse van de Fashion Police architectuur komen vier foutscenario's naar voren:
 
 | # | Scenario | Oorzaak | Waar het optreedt |
 |---|---|---|---|
@@ -94,9 +102,12 @@ De gekozen structuur is geïnspireerd op RFC 9457, met een extra custom field:
 }
 ```
 
-Het `detail`-veld bevat interne informatie, uitsluitend bestemd voor logging. Het `user_message` veld is wat de frontend toont aan de gebruiker. Dit onderscheid volgt RFC 9457: het `detail`-veld mag niet worden geparsed door clients voor weergave.
+Het `detail`-veld bevat interne informatie, uitsluitend bestemd voor logging. 
+Het `user_message` veld is wat de frontend toont aan de gebruiker. 
+Dit onderscheid volgt RFC 9457: het `detail`-veld mag niet worden geparsed door clients voor weergave.
 
-Een alternatief was om alleen een HTTP statuscode terug te geven. Dit is afgewezen omdat de frontend dan geen verschil kan tonen tussen fouttypen, wat leidt tot generieke meldingen die de gebruiker niet helpen.
+Een alternatief was om alleen een HTTP statuscode terug te geven. 
+Dit is afgewezen omdat de frontend dan geen verschil kan tonen tussen fouttypen, wat leidt tot generieke meldingen die de gebruiker niet helpen.
 
 ### 5.2 Foutmelding per scenario
 
@@ -108,38 +119,52 @@ Een alternatief was om alleen een HTTP statuscode terug te geven. Dit is afgewez
 | Server onbereikbaar | — (NetworkError) | — | "Server niet bereikbaar. Controleer de verbinding." |
 | Camera niet beschikbaar | 503 | `camera_unavailable` | "Camera niet beschikbaar. Controleer de aansluiting." |
 
-Alle meldingen zijn in gewone taal, zonder technische termen, en bevatten waar mogelijk een herstelactie. Dit sluit aan op heuristiek #9.
+Alle meldingen zijn in gewone taal, zonder technische termen, en bevatten waar mogelijk een herstelactie. 
+Dit sluit aan op heuristiek #9.
 
-Wat betreft scenario 1: `predict()` in `src/model/segmentation/predictor.py` gooit een `RuntimeError` als `_model is None`. De API handler in `src/backend/api/predict.py` vangt deze fout nu op en retourneert een `503 model_not_loaded` response met een Nederlandse `user_message`.
+Wat betreft scenario 1: `predict()` in `src/model/segmentation/predictor.py` gooit een `RuntimeError` als `_model is None`.
+De API handler in `src/backend/api/predict.py` vangt deze fout nu op en retourneert een `503 model_not_loaded` response met een Nederlandse `user_message`.
 
 ### 5.3 Foutpreventie via health check
 
-Volgens heuristiek #5 is het bestaande `/health` endpoint uitgebreid met een modelstatuscheck (`main.py`). Het endpoint retourneert nu `{"status": "ok", "model_loaded": true}` als het model geladen is, of `{"status": "degraded", "model_loaded": false}` als dat niet het geval is. De frontend roept dit endpoint aan bij het opstarten en toont direct een melding als het model niet beschikbaar is, zonder dat de gebruiker eerst een predict-call hoeft te doen.
+Volgens heuristiek #5 is het bestaande `/health` endpoint uitgebreid met een modelstatuscheck (`main.py`). 
+Het endpoint retourneert nu `{"status": "ok", "model_loaded": true}` als het model geladen is, of `{"status": "degraded", "model_loaded": false}` als dat niet het geval is. 
+De frontend roept dit endpoint aan bij het opstarten en toont direct een melding als het model niet beschikbaar is, zonder dat de gebruiker eerst een predict-call hoeft te doen.
 
 ### 5.4 Visuele weergave in de frontend
 
-Foutmeldingen worden getoond in een banner direct boven de camera feed, in een contrasterende kleur (rood/oranje achtergrond). Dit sluit aan op heuristiek #9: visuele opmaak die gebruikers helpt foutmeldingen op te merken. De banner verdwijnt automatisch zodra een volgende succesvolle response binnenkomt.
+Foutmeldingen worden getoond in een banner direct boven de camera feed, in een contrasterende kleur (rood/oranje achtergrond). 
+Dit sluit aan op heuristiek #9: visuele opmaak die gebruikers helpt foutmeldingen op te merken. 
+De banner verdwijnt automatisch zodra een volgende succesvolle response binnenkomt.
+
+### 5.5 Aanbeveling
+
+Voor de huidige demo-context is de beschreven foutafhandeling afdoende. Voor een productieomgeving of een vervolgsprint wordt aanbevolen om foutmeldingen te loggen via een centrale logging-service, zodat fouten achteraf analyseerbaar zijn. Daarnaast verdient het `type`-veld uitbreiding naar een volledige URI conform de RFC 9457-specificatie, zodat de foutstructuur interoperabel is met andere systemen. Deze uitbreidingen zijn buiten scope voor Sprint 4 maar sluiten aan op de langetermijnarchitectuur van het project.
 
 ## 6. Realisatie
 
-De implementatie is uitgevoerd in drie bestanden:
+De implementatie is uitgevoerd in vier bestanden:
 
-**`src/backend/api/predict.py`**. Gestructureerde JSON error responses voor alle bekende fouttypen:
-- `400 invalid_image` bij een niet-ondersteund bestandstype
-- `413 file_too_large` bij een bestand groter dan 10 MB
-- `503 model_not_loaded` als de `predict()` een `RuntimeError` gooit
+- `src/backend/api/predict.py`. Gestructureerde JSON error responses voor alle bekende fouttypen: `400 invalid_image` bij een niet-ondersteund bestandstype, `413 file_too_large` bij een bestand groter dan 10 MB, en `503 model_not_loaded` als `predict()` een `RuntimeError` gooit.
+- `src/backend/api/camera_stream.py`. Retourneert `503` `camera_unavailable` als de camera niet opstart, inclusief een `user_message` in gewone taal.
+- `main.py`. Het `/health` endpoint retourneert nu `model_loaded: true/false`, zodat de frontend de modelstatus bij opstarten kan controleren zonder eerst een predict-call te doen.
+- `src/frontend/classification-flow.js`. De frontend leest `user_message` uit de error response en toont dat in de banner. Bij het laden van de pagina wordt `/health` aangeroepen; als het model niet beschikbaar is of de server onbereikbaar is, ziet de gebruiker direct een melding.
 
-**`src/backend/api/camera_stream.py`** — `503 camera_unavailable` als de camera niet opstart, inclusief `user_message`
-
-**`main.py`** — `/health` retourneert nu `model_loaded: true/false` zodat de frontend de modelstatus bij opstarten kan controleren
-
-**`src/frontend/classification-flow.js`**. De frontend leest `user_message` uit de error response en toont dat in de banner. Bij het laden van de pagina wordt `/health` aangeroepen; als het model niet geladen is of de server onbereikbaar is, ziet de gebruiker direct een melding.
+De werking is geverifieerd door handmatig alle foutscenario's te triggeren: het model is tijdelijk op `None` gezet, een bestand groter dan 10 MB is geüpload, en de server is gestopt terwijl de frontend actief was. In alle gevallen toonde de frontend de verwachte `user_message` zonder stacktrace.
 
 ## 7. Conclusie
 
-Het ontwerp voorziet in een gelaagde foutafhandeling. De backend retourneert gestructureerde JSON responses conform RFC 9457, met een scheiding tussen interne debuginformatie (`detail`) en de gebruikersboodschap (`user_message`). De frontend toont uitsluitend de `user_message`, geen stacktraces, geen HTTP statuscodes.
+Uit de foutscenario-inventarisatie komen vier risico's naar voren die relevant zijn voor de demo-context: een niet-geladen model, een ongeldige afbeelding, een onbereikbare server en een niet-beschikbare camera. 
+RFC 9457 biedt een gestandaardiseerde structuur voor HTTP error responses, met een scheiding tussen debuginformatie (`detail`) en een leesbare toelichting. 
+Nielsen Norman heuristieken #5 en #9 voegen daar twee eisen aan toe: foutmeldingen moeten in gewone taal zijn en een herstelactie bevatten, en problemen moeten bij voorkeur worden voorkomen vóórdat ze optreden.
 
-Kortom, dit document dekt de analysefase (foutscenario-inventarisatie, literatuuronderzoek), de ontwerpfase (error response structuur, user messages, health check, visuele weergave) en de realisatiefase (implementatie in backend en frontend).
+De meest geschikte error response structuur voor Fashion Police is een RFC 9457-geïnspireerd JSON-object met een extra `user_message`-veld. 
+Dit veld bevat een Nederlandse melding met herstelactie, zonder technische termen. 
+De frontend toont uitsluitend dit veld. 
+Foutpreventie wordt gerealiseerd via een uitgebreid `/health` endpoint dat de modelstatus controleert bij het opstarten van de applicatie.
+
+De implementatie raakt vier bestanden: `predict.py`, `camera_stream.py`, `main.py` en `classification-flow.js`. 
+Daarmee is het ontwerp volledig gerealiseerd binnen de bestaande codebase.
 
 ## 8. Bronnen
 
