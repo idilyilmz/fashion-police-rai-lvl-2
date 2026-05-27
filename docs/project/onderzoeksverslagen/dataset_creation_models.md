@@ -1,4 +1,4 @@
-# herontwerpen van de dataset creatie voor een efficientere pipeline
+# Herontwerpen van de dataset creatie voor een efficiëntere pipeline
 
 ## Inleiding
 
