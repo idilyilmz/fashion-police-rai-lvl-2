@@ -128,8 +128,8 @@ De API handler in `src/backend/api/predict.py` vangt deze fout nu op en retourne
 ### 5.3 Foutpreventie via health check
 
 Volgens heuristiek #5 is het bestaande `/health` endpoint uitgebreid met een modelstatuscheck (`main.py`). 
-Het endpoint retourneert nu `{"status": "ok", "model_loaded": true}` als het model geladen is, of `{"status": "degraded", "model_loaded": false}` als dat niet het geval is. 
-De frontend roept dit endpoint aan bij het opstarten en toont direct een melding als het model niet beschikbaar is, zonder dat de gebruiker eerst een predict-call hoeft te doen.
+Het endpoint retourneert nu `{"status": "ok", "model_loaded": true}` als het model geladen is, of `{"status": "degraded", "model_loaded": false}` als dat niet het geval is.
+Dit endpoint is direct te raadplegen voor monitoring of debuggen, en wordt ook aangeroepen vanuit het testscript (zie sectie 6.1).
 
 ### 5.4 Visuele weergave in de frontend
 
@@ -150,7 +150,27 @@ De implementatie is uitgevoerd in vier bestanden:
 - `main.py`. Het `/health` endpoint retourneert nu `model_loaded: true/false`, zodat de frontend de modelstatus bij opstarten kan controleren zonder eerst een predict-call te doen.
 - `src/frontend/classification-flow.js`. De frontend leest `user_message` uit de error response en toont dat in de banner. Bij het laden van de pagina wordt `/health` aangeroepen; als het model niet beschikbaar is of de server onbereikbaar is, ziet de gebruiker direct een melding.
 
-De werking is geverifieerd door handmatig alle foutscenario's te triggeren: het model is tijdelijk op `None` gezet, een bestand groter dan 10 MB is geüpload, en de server is gestopt terwijl de frontend actief was. In alle gevallen toonde de frontend de verwachte `user_message` zonder stacktrace.
+De werking is geverifieerd door handmatig alle foutscenario's te triggeren via curl. In alle gevallen retourneerde de backend de verwachte gestructureerde JSON response met `user_message`.
+
+## 6.1 Testscript
+
+Om alle foutscenario's in één keer te testen is een bash-script toegevoegd: `test_errors.sh` in de projectroot. Dit script triggert elk scenario via curl en print de response netjes opgemaakt.
+
+Uitvoeren:
+
+```bash
+./test_errors.sh
+```
+
+Het script test de volgende scenario's:
+
+| Test | Verwacht resultaat |
+|---|---|
+| `GET /health` | `model_loaded: true`, status 200 |
+| `POST /predict` met `text/plain` bestand | `type: invalid_image`, status 400 |
+| `POST /predict` met bestand > 10 MB | `type: file_too_large`, status 413 |
+| `GET /camera/status` | `is_streaming` en eventueel `last_error` |
+| `POST /predict` met geldige afbeelding | `mask` en `overlay` in response, status 200 |
 
 ## 7. Conclusie
 
