@@ -14,16 +14,44 @@ async function checkStatus() {
         const response = await fetch(`${BASE_URL}/camera/status`);
         const data = await response.json();
         updateUI(data.is_streaming);
+
+        if (!data.is_streaming) {
+            showError("Geen camera verbonden. Klik op 'Start Stream' om te beginnen.", true);
+        } else {
+            errorDiv.style.display = 'none'; // verberg melding als camera wél actief is
+        }
     } catch (err) {
-        showError("Failed to fetch camera status");
+        showError("Camera status kon niet worden opgehaald.");
         updateUI(false);
     }
 }
 
 async function startStream() {
     errorDiv.style.display = 'none';
-    // Since start is now a GET stream endpoint, we don't fetch it expecting JSON.
-    // Instead we directly plug it into the image src.
+
+    try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 1000);
+
+        const response = await fetch(
+            `${BASE_URL}/camera/start?dataset_mode=true&camera_source=${encodeURIComponent(CAMERA_SOURCE)}`,
+            { signal: controller.signal }
+        );
+        clearTimeout(timeout);
+
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            showError(data.user_message || "Geen camera beschikbaar. Controleer de aansluiting.", true);
+            return;
+        }
+    } catch (err) {
+        if (err.name !== 'AbortError') {
+            showError("Geen camera beschikbaar. Controleer de aansluiting.", true);
+            return;
+        }
+        // AbortError = stream actief, doorgaan
+    }
+
     updateUI(true);
 }
 
@@ -52,7 +80,7 @@ function updateUI(isStreaming) {
         statusText.className = "status-online";
         startBtn.disabled = true;
         stopBtn.disabled = false;
-        
+
         // Setup frame source
         feedPlaceholder.style.display = 'none';
         cameraFeed.style.display = 'block';
@@ -73,18 +101,24 @@ function updateUI(isStreaming) {
     }
 }
 
-function showError(message) {
+function showError(message, persistent = false) {
     errorDiv.textContent = message;
     errorDiv.style.display = 'block';
-    setTimeout(() => {
-        errorDiv.style.display = 'none';
-    }, 5000);
+    if (!persistent) {
+        setTimeout(() => {
+            errorDiv.style.display = 'none';
+        }, 5000);
+    }
 }
 
 // Event Listeners
 startBtn.addEventListener('click', startStream);
 stopBtn.addEventListener('click', stopStream);
-
+cameraFeed.addEventListener('error', () => {
+    showError("Geen camera beschikbaar. Controleer de aansluiting.", true);
+    updateUI(false);
+});
+        
 // Check current status on load
 document.addEventListener('DOMContentLoaded', checkStatus);
 
