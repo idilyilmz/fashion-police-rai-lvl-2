@@ -104,7 +104,7 @@ async function runPrediction(
     silentUi = false,
     loadingMessage = DEFAULT_LOADING_TEXT,
 ) {
-    if (isPredictionRunning) {
+    if (isPredictionRunning || snapshotBtn.disabled) {
         return false;
     }
 
@@ -130,7 +130,7 @@ async function runPrediction(
             let errorMessage = "Work direction prediction failed.";
             try {
                 const err = await response.json();
-                errorMessage = err.detail || errorMessage;
+                errorMessage = err.user_message || err.detail || errorMessage;
             } catch {
                 errorMessage = await response.text();
             }
@@ -283,15 +283,8 @@ async function submitFeedback(selectedDirection, aiCorrect) {
     }
 }
 
-async function checkStatus() {
-    try {
-        const response = await fetch(`${BASE_URL}/camera/status`);
-        const data = await response.json();
-        updateUI(data.is_streaming);
-    } catch {
-        showError("Failed to fetch camera status");
-        updateUI(false);
-    }
+function checkStatus() {
+    updateUI(false);
 }
 
 async function startStream() {
@@ -320,16 +313,34 @@ function updateUI(isStreaming) {
         statusText.className = "status-online";
         startBtn.disabled = true;
         stopBtn.disabled = false;
-        snapshotBtn.disabled = false;
+        snapshotBtn.disabled = true; // blijft disabled tot eerste frame binnenkomt
 
         feedPlaceholder.style.display = "none";
         cameraFeed.style.display = "block";
 
+        cameraFeed.onload = async () => {
+            try {
+                const res = await fetch("/work-direction/pose-status");
+                if (!res.ok) {
+                    updateUI(false);
+                    errorDiv.textContent = "Camera niet beschikbaar. Controleer de aansluiting.";
+                    errorDiv.style.display = "block";
+                    return;
+                }
+            } catch {
+                updateUI(false);
+                errorDiv.textContent = "Camera niet beschikbaar. Controleer de aansluiting.";
+                errorDiv.style.display = "block";
+                return;
+            }
+            errorDiv.style.display = "none";
+            snapshotBtn.disabled = false;
+            startAutoCaptureLoop();
+        };
+
         if (!cameraFeed.src || !cameraFeed.src.includes("/camera/start?disable_standing=true")) {
             cameraFeed.src = `${BASE_URL}/camera/start?disable_standing=true&_t=${Date.now()}`;
         }
-
-        startAutoCaptureLoop();
     } else {
         statusText.textContent = "Offline";
         statusText.className = "status-offline";
@@ -339,6 +350,7 @@ function updateUI(isStreaming) {
 
         feedPlaceholder.style.display = "flex";
         cameraFeed.style.display = "none";
+        cameraFeed.onload = null;
         cameraFeed.src = "";
 
         stopAutoCaptureLoop();
@@ -352,6 +364,13 @@ function showError(message) {
         errorDiv.style.display = "none";
     }, 5000);
 }
+
+cameraFeed.addEventListener("error", async () => {
+    if (!cameraFeed.src.includes("/camera/start")) return;
+    updateUI(false);
+    errorDiv.textContent = "Camera niet beschikbaar. Controleer de aansluiting.";
+    errorDiv.style.display = "block";
+});
 
 startBtn.addEventListener("click", startStream);
 stopBtn.addEventListener("click", stopStream);

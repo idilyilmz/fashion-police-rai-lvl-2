@@ -54,7 +54,15 @@ async def predict_work_direction(file: UploadFile = File(...)):
 async def predict_work_direction_from_camera(require_surrender_pose: bool = True):
     stream = camera_stream.webcam_stream
     if stream is None or stream.stop_requested or stream.latest_frame is None:
-        raise HTTPException(status_code=400, detail="No live camera frame available. Start the camera stream first.")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "type": "camera_unavailable",
+                "status": 503,
+                "detail": "No live camera frame available.",
+                "user_message": "Camera niet beschikbaar. Controleer de aansluiting.",
+            },
+        )
 
     frame = stream.latest_frame.copy()
 
