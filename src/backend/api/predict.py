@@ -1,5 +1,6 @@
 import io
 import base64
+import logging
 import yaml
 
 from fastapi import APIRouter, UploadFile, File
@@ -10,6 +11,7 @@ from src.model.segmentation.predictor import pre_process, predict
 from src.model.segmentation.visualizer import mask_to_image, overlay_mask
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "image/bmp"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -30,6 +32,7 @@ def image_to_base64(pil_image: Image.Image) -> str:
 @router.post("/predict")
 async def predict_mask(file: UploadFile = File(...)):
     if file.content_type not in ALLOWED_TYPES:
+        logger.warning("invalid_image: content_type=%s filename=%s", file.content_type, file.filename)
         return JSONResponse(
             status_code=400,
             content={
@@ -42,6 +45,7 @@ async def predict_mask(file: UploadFile = File(...)):
 
     image_bytes = await file.read()
     if len(image_bytes) > MAX_FILE_SIZE:
+        logger.warning("file_too_large: size=%d filename=%s", len(image_bytes), file.filename)
         return JSONResponse(
             status_code=413,
             content={
@@ -56,6 +60,7 @@ async def predict_mask(file: UploadFile = File(...)):
         tensor, original_image = pre_process(image_bytes, _config)
         mask_array = predict(tensor)
     except RuntimeError as exc:
+        logger.error("model_not_loaded: %s", exc)
         return JSONResponse(
             status_code=503,
             content={
