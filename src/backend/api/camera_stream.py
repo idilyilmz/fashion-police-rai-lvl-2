@@ -209,11 +209,23 @@ async def stop_stream(request: Request):
     with _stream_lock:
         if webcam_stream is None or webcam_stream.stop_requested:
             _resume_watch_after_dataset_capture(request)
-            return JSONResponse(status_code=400, content={"message": "Stream is niet actief.", "is_streaming": False})
+            return JSONResponse(status_code=400, content={
+                "type": "stream_not_active",
+                "status": 400,
+                "detail": "Camera stream is not running.",
+                "user_message": "De stream is niet actief.",
+                "is_streaming": False,
+            })
 
     shutdown_camera_stream(join_timeout=3.0)
     _resume_watch_after_dataset_capture(request)
-    return {"message": "Stream stopped successfully", "is_streaming": False}
+    return JSONResponse(content={
+        "type": "stream_stopped",
+        "status": 200,
+        "detail": "Camera stream stopped.",
+        "user_message": "De stream is gestopt.",
+        "is_streaming": False,
+    })
 
 @router.get("/status")
 async def stream_status():
