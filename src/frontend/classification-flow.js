@@ -37,7 +37,10 @@ function scheduleResultsAutoReturn() {
 
 async function checkStatus() {
     try {
-        const healthResponse = await fetch(`${BASE_URL}/health`);
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
+        const healthResponse = await fetch(`${BASE_URL}/health`, { signal: controller.signal });
+        clearTimeout(timeout);
         const healthData = await healthResponse.json();
         if (!healthData.model_loaded) {
             showError("Het model is niet beschikbaar. Herstart de server.");
