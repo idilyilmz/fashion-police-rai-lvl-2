@@ -1,4 +1,5 @@
 import cv2
+import logging
 import threading
 import asyncio
 from fastapi import APIRouter, Response, Request
@@ -11,6 +12,7 @@ from src.model.work_direction.predictor import (
 )
 
 router = APIRouter(prefix="/camera", tags=["camera"])
+logger = logging.getLogger(__name__)
 
 webcam_stream = None
 _bg_thread = None
@@ -135,6 +137,7 @@ async def start_stream(
                 if webcam_stream.latest_frame is not None:
                     break
                 if webcam_stream.last_error:
+                    logger.error("camera_unavailable: source=%s error=%s", selected_source, webcam_stream.last_error)
                     return JSONResponse(
                         status_code=503,
                         content={
@@ -206,7 +209,7 @@ async def stop_stream(request: Request):
     with _stream_lock:
         if webcam_stream is None or webcam_stream.stop_requested:
             _resume_watch_after_dataset_capture(request)
-            return JSONResponse(status_code=400, content={"message": "Stream is not running", "is_streaming": False})
+            return JSONResponse(status_code=400, content={"message": "Stream is niet actief.", "is_streaming": False})
 
     shutdown_camera_stream(join_timeout=3.0)
     _resume_watch_after_dataset_capture(request)
