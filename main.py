@@ -64,7 +64,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 @app.get("/health")
-def health():
+async def health():
     model_loaded = segmentation_predictor._model is not None
     return {
         "status": "ok" if model_loaded else "degraded",
