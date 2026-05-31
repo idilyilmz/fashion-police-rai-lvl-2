@@ -1,10 +1,17 @@
 import sys
+import logging
 import yaml
 import uvicorn
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    datefmt="%Y-%m-%dT%H:%M:%S",
+)
 
 # Fix for Windows ConnectionResetError with ProactorEventLoop
 if sys.platform == "win32":
