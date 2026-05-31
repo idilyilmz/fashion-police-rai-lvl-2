@@ -106,6 +106,8 @@ Het `detail`-veld bevat interne informatie, uitsluitend bestemd voor logging.
 Het `user_message` veld is wat de frontend toont aan de gebruiker. 
 Dit onderscheid volgt RFC 9457: het `detail`-veld mag niet worden geparsed door clients voor weergave.
 
+RFC 9457 schrijft ook een `title`-veld voor (leesbare samenvatting van het probleemtype). Dit veld is bewust weggelaten: in de Fashion Police context is de `type`-string (bv. `model_not_loaded`) al voldoende voor machine-leesbaarheid, en de `user_message` vervult de leesbare samenvatting voor de eindgebruiker. Een apart `title`-veld zou redundante informatie toevoegen zonder meerwaarde voor deze applicatie.
+
 Een alternatief was om alleen een HTTP statuscode terug te geven. 
 Dit is afgewezen omdat de frontend dan geen verschil kan tonen tussen fouttypen, wat leidt tot generieke meldingen die de gebruiker niet helpen.
 
@@ -145,21 +147,22 @@ Voor de huidige demo-context is de beschreven foutafhandeling afdoende. Voor een
 
 De implementatie is uitgevoerd in vier bestanden:
 
-- `src/backend/api/predict.py`. Gestructureerde JSON error responses voor alle bekende fouttypen: `400 invalid_image` bij een niet-ondersteund bestandstype, `413 file_too_large` bij een bestand groter dan 10 MB, en `503 model_not_loaded` als `predict()` een `RuntimeError` gooit.
-- `src/backend/api/camera_stream.py`. Retourneert `503` `camera_unavailable` als de camera niet opstart, inclusief een `user_message` in gewone taal.
+- `src/backend/api/predict.py`. Gestructureerde JSON error responses voor alle bekende fouttypen: `400 invalid_image` bij een niet-ondersteund bestandstype, `413 file_too_large` bij een bestand groter dan 10 MB, `422 image_processing_error` als de afbeelding niet gelezen kan worden (bv. corrupte PNG), en `503 model_not_loaded` als `predict()` een `RuntimeError` gooit. De try-block is gesplitst zodat pre-processing fouten en model-fouten afzonderlijk worden gerapporteerd.
+- `src/backend/api/camera_stream.py`. Retourneert `503 camera_unavailable` als de camera niet opstart, en `400 stream_not_active` als `/camera/stop` wordt aangeroepen terwijl er geen actieve stream is. Beide responses gebruiken het consistente `type/status/detail/user_message`-patroon.
 - `main.py`. Het `/health` endpoint retourneert nu `model_loaded: true/false`, zodat de frontend de modelstatus bij opstarten kan controleren zonder eerst een predict-call te doen.
-- `src/frontend/classification-flow.js`. De frontend leest `user_message` uit de error response en toont dat in de banner. Bij het laden van de pagina wordt `/health` aangeroepen; als het model niet beschikbaar is of de server onbereikbaar is, ziet de gebruiker direct een melding.
+- `src/frontend/classification-flow.js`. De frontend leest `user_message` uit de error response en toont dat in de banner. Bij het laden van de pagina wordt `/health` aangeroepen met een `AbortController`-timeout van 3 seconden, zodat een hangende server niet de UI blokkeert.
 
-De werking is geverifieerd door handmatig alle foutscenario's te triggeren via curl. In alle gevallen retourneerde de backend de verwachte gestructureerde JSON response met `user_message`.
+De werking is geverifieerd door handmatig alle foutscenario's te triggeren via curl en via geautomatiseerde integratietests (`tests/test_error_handling.py`).
 
-## 6.1 Testscript
+### 6.1 Testscript
 
-Om alle foutscenario's in één keer te testen is een bash-script toegevoegd: `test_errors.sh` in de projectroot. Dit script triggert elk scenario via curl en print de response netjes opgemaakt.
+Om alle foutscenario's handmatig in één keer te testen is een bash-script toegevoegd: `test_errors.sh` in de projectroot. De `BASE_URL` is configureerbaar via een omgevingsvariabele (standaard `http://localhost:8000`), zodat het script ook op de Raspberry Pi of een andere host gebruikt kan worden.
 
 Uitvoeren:
 
 ```bash
-./test_errors.sh
+./test_errors.sh                          # lokaal
+BASE_URL=http://192.168.1.42:8000 ./test_errors.sh  # Raspberry Pi
 ```
 
 Het script test de volgende scenario's:
@@ -171,6 +174,14 @@ Het script test de volgende scenario's:
 | `POST /predict` met bestand > 10 MB | `type: file_too_large`, status 413 |
 | `GET /camera/status` | `is_streaming` en eventueel `last_error` |
 | `POST /predict` met geldige afbeelding | `mask` en `overlay` in response, status 200 |
+
+### 6.2 Geautomatiseerde integratietests
+
+Naast het handmatige script zijn er 17 pytest-integratietests in `tests/test_error_handling.py`. Deze tests dekken alle foutscenario's uit sectie 4, inclusief de drie acceptatiecriteria (geen stacktrace, Nederlandse `user_message`, app blijft bereikbaar na fout).
+
+```bash
+python -m pytest tests/test_error_handling.py -v
+```
 
 ## 7. Conclusie
 
