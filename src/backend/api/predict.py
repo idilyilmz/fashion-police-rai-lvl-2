@@ -58,6 +58,19 @@ async def predict_mask(file: UploadFile = File(...)):
 
     try:
         tensor, original_image = pre_process(image_bytes, _config)
+    except Exception as exc:
+        logger.warning("image_processing_error: %s", exc)
+        return JSONResponse(
+            status_code=422,
+            content={
+                "type": "image_processing_error",
+                "status": 422,
+                "detail": str(exc),
+                "user_message": "De afbeelding kon niet worden gelezen. Probeer een andere afbeelding.",
+            },
+        )
+
+    try:
         mask_array = predict(tensor)
     except RuntimeError as exc:
         logger.error("model_not_loaded: %s", exc)
