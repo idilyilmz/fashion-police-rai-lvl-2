@@ -1,7 +1,7 @@
 #!/bin/bash
 # Test error handling endpoints
 
-BASE="http://localhost:8000"
+BASE="${BASE_URL:-http://localhost:8000}"
 
 echo "=== Health check ==="
 curl -s "$BASE/health" | python3 -m json.tool
